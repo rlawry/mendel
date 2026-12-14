@@ -1,0 +1,1231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pea breeding lab</title>
+<meta name="claude:search" content="A pea plant breeding simulator. Pick one trait, choose two different-looking plants from a garden of twenty, then self-pollinate and pick from the offspring until each line breeds true, cross the two and self the offspring. Drawn pea plants grow in a field under a flat blue sky. Similar to a Mendel genetics lab or a Punnett square experiment.">
+<style>
+  :root{
+    color-scheme:dark;
+    --rail:#1c3125;
+    --panel:#243d2e;
+    --edge:#3a5e47;
+    --ink:#e8f0e8;
+    --dim:#a6bcab;
+    --violet:#7b4fc2;
+    --violet-hi:#8f63d6;
+    --mark:#f2c230;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box;min-width:0;border-radius:0}
+  html,body{height:100%;margin:0}
+  body{background:var(--rail);color:var(--ink);font:15px/1.4 var(--serif);
+    -webkit-font-smoothing:antialiased;overflow:hidden}
+  button{font:inherit;color:inherit;cursor:pointer;border-radius:0;
+    touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+  button:focus-visible,canvas:focus-visible{outline:3px solid var(--mark);outline-offset:-3px}
+  button[disabled]{cursor:default;opacity:.4}
+  h1,h2{margin:0;font-weight:600}
+
+  #app{display:grid;grid-template-rows:auto 1fr;height:100%}
+
+  #top{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;
+    padding:8px 14px;background:#16271d;border-bottom:1px solid var(--edge)}
+  #top h1{font-size:18px;margin-right:auto}
+  #trait{font-size:14px;color:var(--dim)}
+  #trait b{color:var(--ink);font-weight:600}
+  .seg{display:flex;border:1px solid var(--edge)}
+  .seg button{background:transparent;border:0;border-right:1px solid var(--edge);
+    padding:0 12px;min-height:36px;font-size:14px;color:var(--dim)}
+  .seg button:last-child{border-right:0}
+  .seg button[aria-pressed="true"]{background:var(--violet);color:#fff}
+  .seglbl{font-size:13px;color:var(--dim)}
+  .tool{background:transparent;border:1px solid var(--edge);padding:0 12px;
+    min-height:36px;font-size:14px;color:var(--ink)}
+  .tool:hover{background:var(--panel)}
+
+  #main{display:grid;grid-template-columns:clamp(300px,30vw,390px) minmax(0,1fr);min-height:0}
+
+  #rail{display:flex;flex-direction:column;background:var(--rail);
+    border-right:1px solid var(--edge);overflow:auto;min-height:0}
+  .sec{padding:10px 14px 12px;border-bottom:1px solid var(--edge)}
+  .sec h2{font-size:15px;display:flex;justify-content:space-between;align-items:baseline;
+    gap:8px;margin-bottom:7px}
+  .gen{font-family:var(--mono);font-size:13px;font-weight:400;color:var(--mark)}
+  .frame{display:block;width:100%;height:120px;border:1px solid var(--edge);background:#86bde3}
+  .frame canvas{display:block;width:100%;height:100%}
+  #handName{font-size:13px;color:var(--dim);margin:5px 0 8px}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
+  .btn{background:var(--panel);border:1px solid var(--edge);min-height:40px;
+    font-size:14px;padding:0 8px}
+  .btn:hover:not([disabled]){background:#2e4b39}
+  .btn.go{background:var(--violet);border-color:var(--violet-hi);color:#fff}
+  .btn.go:hover:not([disabled]){background:var(--violet-hi)}
+
+  #shelf{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .card{position:relative;display:block;width:100%;text-align:left;
+    background:var(--panel);border:1px solid var(--edge);padding:4px 4px 5px}
+  .card[aria-pressed="true"]{border-color:var(--mark);box-shadow:0 0 0 1px var(--mark) inset}
+  .card .frame{height:64px}
+  .card .nm{display:flex;justify-content:space-between;gap:6px;font-size:13px;margin-top:4px}
+  .card .gen{font-size:12px}
+  .del{position:absolute;top:4px;right:4px;width:26px;height:26px;padding:0;
+    background:#16271d;border:1px solid var(--edge);color:var(--dim);font-size:16px;line-height:1}
+  .del:hover{color:var(--ink)}
+  .none{font-size:13px;color:var(--dim);margin:0}
+
+  #slots{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .slot{border:1px solid var(--edge);background:var(--panel);padding:4px 4px 5px}
+  .slot .frame{height:64px}
+  .slot .lbl{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;color:var(--dim)}
+  .slot .nm{font-size:13px;margin-top:4px;min-height:1.4em}
+  #cross{width:100%;margin-top:8px}
+
+  #stage{position:relative;min-width:0;min-height:0}
+  #field{display:block;width:100%;height:100%;cursor:default}
+  #field.hot{cursor:pointer}
+
+  #tally{position:absolute;left:12px;top:12px;min-width:220px;max-width:calc(100% - 24px);
+    background:#1c3125;border:1px solid var(--edge);padding:8px 12px 9px;display:none}
+  #tally h3{margin:0;font-size:14px;font-weight:600}
+  #tally .from{font-size:13px;color:var(--dim);margin:1px 0 7px}
+  .trow{display:grid;grid-template-columns:7.5em minmax(60px,1fr) 2.6em;gap:8px;
+    align-items:center;font-size:13px;margin-bottom:4px}
+  .bar{height:8px;background:#2f4d3a}
+  .bar i{display:block;height:100%;background:var(--mark)}
+  .trow .n{font-family:var(--mono);text-align:right}
+  .up{font-size:12.5px;color:var(--dim);margin-top:4px}
+
+  #pickbox{position:absolute;left:12px;top:12px;max-width:calc(100% - 24px);
+    background:#1c3125;border:1px solid var(--edge);padding:10px 12px 12px;display:none}
+  #pickbox h3{margin:0 0 9px;font-size:16px;font-weight:600}
+  #pickbox .btn{min-width:180px}
+  body.garden #pickbox{display:block}
+  body.garden #rail, body.tossing #rail, body.garden .lab, body.tossing .lab{display:none}
+  body.garden #main, body.tossing #main{grid-template-columns:minmax(0,1fr)}
+  @media (max-width:820px){ body.garden #stage, body.tossing #stage{height:78vh} }
+  #veil{position:fixed;inset:0;background:rgba(14,24,18,.9);display:none;
+    align-items:center;justify-content:center;padding:16px;z-index:9}
+  #veil.show{display:flex}
+  #box{width:min(480px,100%);background:var(--rail);border:1px solid var(--edge);padding:18px 20px}
+  #box h2{font-size:22px;margin-bottom:6px}
+  #box p{margin:0 0 14px;color:var(--dim);font-size:14px}
+  .pick{display:grid;gap:6px}
+  .pick button{display:flex;justify-content:space-between;align-items:baseline;gap:10px;
+    background:var(--panel);border:1px solid var(--edge);min-height:46px;padding:0 12px;
+    text-align:left;font-size:15px}
+  .pick button:hover{border-color:var(--mark)}
+  .pick span{font-size:13px;color:var(--dim)}
+  .acts{display:flex;gap:8px;flex-wrap:wrap}
+
+  @media (max-height:700px){
+    .sec{padding:7px 12px 8px}
+    .frame{height:92px}
+    .card .frame,.slot .frame{height:50px}
+    .btn{min-height:36px}
+  }
+  @media (max-width:820px){
+    body{overflow:auto}
+    #app{height:auto}
+    #main{grid-template-columns:1fr}
+    #rail{border-right:0;overflow:visible}
+    #stage{height:62vh;min-height:360px}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <h1>Pea breeding lab</h1>
+    <span id="trait"></span>
+    <span class="seglbl lab">Seeds</span>
+    <div class="seg lab" id="count"></div>
+    <button class="tool lab" id="finish">Finish growing</button>
+    <button class="tool" id="restart">New experiment</button>
+  </header>
+
+  <div id="main">
+    <aside id="rail">
+      <section class="sec">
+        <h2>Plant in hand <span class="gen" id="handGen"></span></h2>
+        <div class="frame"><canvas id="cvHand"></canvas></div>
+        <div id="handName"></div>
+        <div class="row">
+          <button class="btn go" id="self">Self-pollinate</button>
+          <button class="btn" id="save">Save</button>
+        </div>
+        <div class="row">
+          <button class="btn" id="toP1">Parent 1</button>
+          <button class="btn" id="toP2">Parent 2</button>
+        </div>
+      </section>
+
+      <section class="sec">
+        <h2>Saved plants</h2>
+        <div id="shelf"></div>
+      </section>
+
+      <section class="sec">
+        <h2>Cross</h2>
+        <div id="slots">
+          <div class="slot">
+            <div class="lbl"><span>Parent 1</span><span class="gen">P</span></div>
+            <div class="frame"><canvas id="cvP1"></canvas></div>
+            <div class="nm" id="p1Name"></div>
+          </div>
+          <div class="slot">
+            <div class="lbl"><span>Parent 2</span><span class="gen">P</span></div>
+            <div class="frame"><canvas id="cvP2"></canvas></div>
+            <div class="nm" id="p2Name"></div>
+          </div>
+        </div>
+        <button class="btn go" id="cross">Cross</button>
+      </section>
+    </aside>
+
+    <main id="stage">
+      <canvas id="field" tabindex="0" aria-label="Field. Click a grown plant to take it in hand. Arrow keys move between plants."></canvas>
+      <div id="tally"></div>
+      <div id="pickbox">
+        <h3>Pick two plants that look different</h3>
+        <button class="btn go" id="keep" disabled>Keep these two</button>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div id="veil"><div id="box"></div></div>
+
+<script>
+(function(){
+"use strict";
+
+var HORIZON = 0.42, ROW_BACK = 0.52, ROW_FRONT = 0.88, ROWS = 5;
+function rowFy(depth){ return ROW_BACK + (ROW_FRONT - ROW_BACK)*depth; }
+var RAIN_CAP = 60;
+var FULL = {drop:1, bury:1, root:1, grow:1, bloom:1, pod:1};
+var GROWN = 2600;
+function smallScreen(){ return (window.innerWidth||1366) < 1180 || (window.innerHeight||768) < 780; }
+function clamp01(v){ return v<0?0:v>1?1:v; }
+function easeOut(t){ return 1-Math.pow(1-t,3); }
+
+/* ---------- genetics ---------- */
+var TRAITS = [
+  {key:'shape', name:'Seed shape',      dom:'Round',          rec:'Wrinkled'},
+  {key:'stem',  name:'Stem length',     dom:'Tall',           rec:'Short'},
+  {key:'color', name:'Flower color',    dom:'Violet',         rec:'White'},
+  {key:'pos',   name:'Flower position', dom:'Along the stem', rec:'At the top'}
+];
+function trait(k){ for(var i=0;i<TRAITS.length;i++) if(TRAITS[i].key===k) return TRAITS[i]; }
+function isDom(a){ return a[0]===1 || a[1]===1; }
+function pick(a){ return a[Math.random()<0.5?0:1]; }
+function cross(p,q){
+  var kid = {};
+  TRAITS.forEach(function(tr){ kid[tr.key] = [pick(p[tr.key]), pick(q[tr.key])]; });
+  return kid;
+}
+function copyG(g){
+  var o = {}; TRAITS.forEach(function(tr){ o[tr.key] = g[tr.key].slice(); }); return o;
+}
+function looks(g){ var tr = trait(state.target); return isDom(g[tr.key]) ? tr.dom : tr.rec; }
+function nextGen(gen){
+  if(gen === 'Garden') return 'S1';
+  var m = /^([SF])(\d+)$/.exec(gen);
+  return m ? m[1] + (+m[2] + 1) : 'S1';
+}
+
+/* ---------- state ---------- */
+var nextUid = 1;
+var state = {
+  target: null,
+  n: 25,
+  hand: null,          // {uid, gen, g, name, savedId}
+  shelf: [],           // {id, name, gen, g}
+  p1: null, p2: null,
+  batch: null,         // {gen, from}
+  letter: 0,
+  phase: 'garden',     // garden | tossing | lab
+  picks: [],
+  cursor: null,
+  rain: []
+};
+var GARDEN = 20, TOSS_MS = 950;
+
+/* The garden. Only the chosen trait varies; the other three are the same
+   in every plant and breed true, so they never get in the way. The mix is
+   what a field of open-pollinated peas would hold: some pure each way, most
+   mixed. Every garden has at least four of each look. */
+function gardenKids(target){
+  var bg = {};
+  TRAITS.forEach(function(tr){ bg[tr.key] = Math.random() < 0.5 ? [1,1] : [0,0]; });
+  var kids, rec;
+  do{
+    kids = []; rec = 0;
+    for(var i=0;i<GARDEN;i++){
+      var r = Math.random();
+      var a = r < 0.25 ? [1,1] : r < 0.75 ? [1,0] : [0,0];
+      if(!a[0] && !a[1]) rec++;
+      var g = {};
+      TRAITS.forEach(function(tr){ g[tr.key] = tr.key === target ? a.slice() : bg[tr.key].slice(); });
+      kids.push(g);
+    }
+  } while(rec < 4 || rec > 8);
+  return kids;
+}
+
+function rng(seed){                       // tiny deterministic PRNG for decor
+  var s = seed;
+  return function(){ s = (s*1664525 + 1013904223) % 4294967296; return s/4294967296; };
+}
+var speckles = (function(){
+  var r = rng(7), out = [];
+  for(var i=0;i<260;i++) out.push({x:r(), y:r(), s:r()*1.7+.4, a:r()*.22+.05});
+  return out;
+})();
+
+function sizeCanvas(cv){
+  var r = cv.getBoundingClientRect();
+  var dpr = Math.min(smallScreen() ? 1.5 : 2, window.devicePixelRatio || 1);
+  var w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
+  if(cv.width !== w*dpr || cv.height !== h*dpr){ cv.width = w*dpr; cv.height = h*dpr; }
+  var ctx = cv.getContext('2d');
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  return {ctx:ctx, w:w, h:h};
+}
+
+/* Cloud shapes are generated once from a fixed seed, so they never drift
+   or flicker between frames - the sky is scenery, not animation. */
+var clouds = (function(){
+  var r = rng(20260917), out = [];
+  for(var i=0;i<8;i++){
+    var c = {x:(i+0.35+r()*0.3)/8, y:0.10+r()*0.46, s:0.55+r()*0.95, puffs:[]};
+    var n = 3 + Math.floor(r()*3);
+    for(var k=0;k<n;k++){
+      c.puffs.push({dx:(k-(n-1)/2)*0.58 + (r()-0.5)*0.22,
+                    dy:(r()-0.5)*0.20,
+                    rr:0.52 + r()*0.46});
+    }
+    out.push(c);
+  }
+  return out;
+})();
+
+function drawClouds(ctx,w,soilY){
+  var unit = Math.max(6, Math.min(w*0.042, soilY*0.13));
+  var step = w < 300 ? 3 : w < 520 ? 2 : 1;      // a small preview wants fewer
+  for(var i=0;i<clouds.length;i+=step){
+    var c = clouds[i];
+    var cx = c.x*w, cy = c.y*soilY, s = unit*c.s;
+    if(cy > soilY*0.74) continue;                  // keep them clear of the horizon
+    ctx.save();
+    ctx.fillStyle = '#d9e9f4';       // shaded underside
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + s*0.40, s*1.55, s*0.34, 0, 0, Math.PI*2);
+    ctx.fill();
+    ctx.fillStyle = '#ffffff';       // puffs on top
+    ctx.beginPath();
+    for(var k=0;k<c.puffs.length;k++){
+      var p = c.puffs[k];
+      ctx.moveTo(cx + p.dx*s + p.rr*s, cy + p.dy*s);
+      ctx.arc(cx + p.dx*s, cy + p.dy*s, p.rr*s, 0, Math.PI*2);
+    }
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawSky(ctx,w,soilY){
+  ctx.fillStyle = '#86bde3'; ctx.fillRect(0,0,w,soilY);
+  drawClouds(ctx,w,soilY);
+  drawHedge(ctx,w,soilY);
+}
+
+/* A far hedgerow. Fixed bumps from the same seed, so it never shifts. */
+var hedge = (function(){
+  var r = rng(4242), out = [];
+  for(var i=0;i<26;i++) out.push(0.45 + r()*0.75);
+  return out;
+})();
+function drawHedge(ctx,w,soilY){
+  var hh = Math.max(3, soilY*0.045);
+  ctx.save();
+  ctx.fillStyle = '#7e9a6e';
+  ctx.beginPath();
+  ctx.moveTo(0, soilY);
+  for(var i=0;i<hedge.length;i++){
+    var x = w*i/(hedge.length-1);
+    ctx.lineTo(x, soilY - hh*hedge[i]);
+  }
+  ctx.lineTo(w, soilY);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = 'rgba(70,92,58,.5)';
+  ctx.fillRect(0, soilY-1, w, 1.5);
+  ctx.restore();
+}
+
+function drawSoil(ctx,w,h,soilY){
+  ctx.fillStyle = '#7d5c3c'; ctx.fillRect(0,soilY,w,h-soilY);
+  ctx.fillStyle = '#a8865e';
+  ctx.fillRect(0,soilY,w,1.5);
+  var band = h - soilY;
+  for(var i=0;i<speckles.length;i++){
+    var s = speckles[i];
+    ctx.globalAlpha = s.a;
+    ctx.fillStyle = i%3 ? '#a8845c' : '#4a3520';
+    ctx.fillRect(s.x*w, soilY + s.y*band, s.s, s.s);
+  }
+  ctx.globalAlpha = 1;
+  if(h - soilY > h*0.28){                     // a worked field recedes toward the horizon
+    ctx.save();
+    ctx.strokeStyle = 'rgba(58,40,24,.26)'; ctx.lineWidth = 1;
+    for(var f=1;f<=7;f++){
+      var d = Math.pow(f/7, 1.7);
+      var y = soilY + (h-soilY)*d;
+      ctx.globalAlpha = .25 + .45*d;
+      ctx.beginPath(); ctx.moveTo(0,y); ctx.bezierCurveTo(w*.3,y-2*d,w*.7,y+2*d,w,y); ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+function drawSeed(ctx,x,y,r,round,fill,stroke){
+  ctx.save(); ctx.translate(x,y);
+  ctx.beginPath();
+  if(round){
+    ctx.arc(0,0,r,0,Math.PI*2);
+  }else{
+    for(var a=0;a<=Math.PI*2+.001;a+=Math.PI/24){
+      var rr = r*(1 + .17*Math.sin(a*5) + .07*Math.sin(a*9+1.1));
+      var px = Math.cos(a)*rr, py = Math.sin(a)*rr;
+      if(a===0) ctx.moveTo(px,py); else ctx.lineTo(px,py);
+    }
+    ctx.closePath();
+  }
+  ctx.fillStyle = fill; ctx.fill();
+  if(stroke){ ctx.lineWidth = Math.max(.8, r*.13); ctx.strokeStyle = stroke; ctx.stroke(); }
+  if(round){
+    ctx.globalAlpha=.35; ctx.fillStyle='#fff';
+    ctx.beginPath(); ctx.arc(-r*.3,-r*.32,r*.3,0,Math.PI*2); ctx.fill();
+    ctx.globalAlpha=1;
+  }else{
+    ctx.strokeStyle = stroke || 'rgba(0,0,0,.3)';
+    ctx.lineWidth = Math.max(.6, r*.1); ctx.globalAlpha=.6;
+    for(var k=-1;k<=1;k++){
+      ctx.beginPath();
+      ctx.moveTo(-r*.7, k*r*.4);
+      ctx.quadraticCurveTo(0, k*r*.4 + r*.22, r*.7, k*r*.4);
+      ctx.stroke();
+    }
+    ctx.globalAlpha=1;
+  }
+  ctx.restore();
+}
+
+function drawLeaf(ctx,x,y,ang,len,g){
+  if(g<=0) return;
+  len *= g;
+  ctx.save(); ctx.translate(x,y); ctx.rotate(ang);
+  ctx.beginPath();
+  ctx.moveTo(0,0);
+  ctx.quadraticCurveTo(len*.45,-len*.42,len,0);
+  ctx.quadraticCurveTo(len*.45, len*.42,0,0);
+  ctx.fillStyle = '#5c9e4c'; ctx.fill();
+  ctx.strokeStyle = 'rgba(20,50,22,.55)'; ctx.lineWidth = .9; ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(len*.9,0);
+  ctx.strokeStyle='rgba(20,60,25,.4)'; ctx.lineWidth=.8; ctx.stroke();
+  ctx.restore();
+}
+
+function drawTendril(ctx,x,y,len,g,flip){
+  if(g<=0) return;
+  ctx.save(); ctx.translate(x,y); ctx.scale(flip?-1:1,1);
+  ctx.beginPath(); ctx.moveTo(0,0);
+  var n = 26, L = len*g;
+  for(var i=1;i<=n;i++){
+    var t = i/n;
+    var a = t*Math.PI*2.6;
+    ctx.lineTo(L*t*.62 + Math.sin(a)*4*t, -L*t + Math.cos(a)*3.2*t);
+  }
+  ctx.strokeStyle = '#7cba66'; ctx.lineWidth = 1.3; ctx.lineCap='round'; ctx.stroke();
+  ctx.restore();
+}
+
+function drawFlower(ctx,x,y,s,violet,tilt,g){
+  if(g<=0) return;
+  s *= .4 + .6*g;
+  var c = violet
+    ? {base:'#8d5ec9', dark:'#5c3590', light:'#b389e8', edge:'#4a2a75'}
+    : {base:'#f2ecdd', dark:'#c6b99c', light:'#fffdf5', edge:'#9c8f74'};
+  ctx.save(); ctx.translate(x,y); ctx.rotate(tilt);
+  // calyx
+  ctx.beginPath(); ctx.moveTo(-s*.3,s*.35); ctx.lineTo(0,s*.75); ctx.lineTo(s*.3,s*.35); ctx.closePath();
+  ctx.fillStyle = '#4e8a42'; ctx.fill();
+  // wings
+  ctx.fillStyle = c.dark;
+  ctx.beginPath(); ctx.ellipse(-s*.34,s*.1,s*.45,s*.3,-.25,0,Math.PI*2); ctx.fill();
+  ctx.beginPath(); ctx.ellipse( s*.34,s*.1,s*.45,s*.3, .25,0,Math.PI*2); ctx.fill();
+  // banner
+  ctx.beginPath(); ctx.ellipse(0,-s*.42,s*.78,s*.62,0,0,Math.PI*2);
+  ctx.fillStyle = c.base; ctx.fill();
+  ctx.lineWidth = .9; ctx.strokeStyle = c.edge; ctx.globalAlpha=.7; ctx.stroke(); ctx.globalAlpha=1;
+  // fold in the banner
+  ctx.beginPath(); ctx.moveTo(0,-s*.95); ctx.quadraticCurveTo(0,-s*.3,0,s*.1);
+  ctx.strokeStyle = c.edge; ctx.globalAlpha=.45; ctx.lineWidth=.8; ctx.stroke(); ctx.globalAlpha=1;
+  ctx.restore();
+}
+
+function drawPod(ctx,x,y,s,round,g,tilt){
+  if(g<=0) return;
+  ctx.save(); ctx.translate(x,y); ctx.rotate(tilt);
+  var L = s*3.0*(.35+.65*g), W = s*.62;
+  ctx.beginPath();
+  ctx.moveTo(0,0);
+  ctx.quadraticCurveTo(L*.5,-W,L,-W*.15);
+  ctx.quadraticCurveTo(L*.5, W,0,0);
+  ctx.closePath();
+  ctx.fillStyle = '#5c9a4c'; ctx.fill();
+  ctx.strokeStyle='rgba(22,54,24,.7)'; ctx.lineWidth=1; ctx.stroke();
+  if(g>.55){                                  // peas showing through
+    ctx.globalAlpha = .45;
+    for(var i=0;i<3;i++){
+      drawSeed(ctx, L*(.26+i*.24), -W*.06, W*.42, round, '#2c5a27', null);
+    }
+    ctx.globalAlpha = 1;
+  }
+  ctx.restore();
+}
+
+/* Draw a whole plant. cfg = {x, soilY, maxH, tall, violet, axial, round, ph, t} */
+function drawPlant(ctx, cfg){
+  var ph = cfg.ph, t = cfg.t;
+  var H = cfg.maxH * (cfg.tall ? 1 : .46);
+  var sway = cfg.maxH * (cfg.tall ? .022 : .014);
+  var stemW = cfg.maxH * .022 + 1.4;
+  var g = easeOut(ph.grow);
+  var phase = cfg.phase || 0;
+
+  function stemX(u){ return cfg.x + Math.sin(u*2.9 + t*.0009 + phase)*sway*u*u; }
+  function stemY(u){ return cfg.soilY - H*g*u; }
+
+  // roots
+  if(ph.root>0){
+    ctx.save(); ctx.globalAlpha = .22; ctx.strokeStyle='#6f5436'; ctx.lineWidth=1; ctx.lineCap='round';
+    for(var r=-1;r<=1;r++){
+      ctx.beginPath(); ctx.moveTo(cfg.x, cfg.soilY);
+      ctx.quadraticCurveTo(cfg.x + r*7*ph.root, cfg.soilY + 8*ph.root,
+                           cfg.x + r*12*ph.root, cfg.soilY + 17*ph.root);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if(cfg.showSeed){
+    var sr = Math.max(3, cfg.maxH*0.05);
+    drawSeed(ctx, cfg.x + sr*1.7, cfg.soilY - sr*0.75, sr, cfg.round,
+             cfg.round ? '#e3cf8e' : '#d3bb78', '#7d6638');
+  }
+  if(g<=0) return;
+
+  // stem: one tapered polygon rather than a stroke per segment
+  var N = Math.max(6, Math.min(22, Math.round(cfg.maxH/6)));
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  var u, hw;
+  for(var i=0;i<=N;i++){
+    u = i/N; hw = stemW*.5*(1-u*.45);
+    if(i===0) ctx.moveTo(stemX(u)-hw, stemY(u)); else ctx.lineTo(stemX(u)-hw, stemY(u));
+  }
+  for(var j=N;j>=0;j--){
+    u = j/N; hw = stemW*.5*(1-u*.45);
+    ctx.lineTo(stemX(u)+hw, stemY(u));
+  }
+  ctx.closePath();
+  ctx.fillStyle = '#4e8f42';
+  ctx.fill();
+  if(cfg.maxH > 70){
+    ctx.beginPath();
+    ctx.moveTo(stemX(0), stemY(0));
+    for(var k=1;k<=N;k++){ var uu=k/N; ctx.lineTo(stemX(uu)-stemW*.22, stemY(uu)); }
+    ctx.strokeStyle='rgba(180,230,160,.28)'; ctx.lineWidth=.9; ctx.stroke();
+  }
+
+  // leaves
+  var leafU = cfg.tall ? [.18,.36,.54,.72,.88] : [.28,.58,.86];
+  if(cfg.maxH < 70) leafU = leafU.filter(function(_,i){ return i%2===0; });
+  var leafLen = cfg.maxH*(cfg.tall?.17:.20);
+  leafU.forEach(function(u,idx){
+    var lg = clamp01((g - u)/.14);
+    if(lg<=0) return;
+    var x = stemX(u), y = stemY(u), side = idx%2 ? 1 : -1;
+    drawLeaf(ctx,x,y, side>0 ? -0.42 : Math.PI+0.42, leafLen, lg);
+    drawLeaf(ctx,x,y, side>0 ? -1.05 : Math.PI+1.05, leafLen*.78, lg);
+  });
+
+  // tendril at the tip
+  if(g>.9 && cfg.axial) drawTendril(ctx, stemX(1), stemY(1), cfg.maxH*.12, clamp01((g-.9)/.1), false);
+
+  // flowers and pods
+  // flower size has a floor - color and position are the traits being read
+  var fs = Math.max(6.6, cfg.maxH*(cfg.tall?.088:.098) + 2);
+  var spots = [];
+  if(cfg.axial){
+    var au = cfg.tall ? [.42,.62,.80] : [.45,.78];
+    au.forEach(function(u,idx){
+      var side = idx%2 ? 1 : -1;
+      spots.push({x:stemX(u)+side*fs*.85, y:stemY(u)-fs*.2, tilt:side*.35, side:side});
+    });
+  }else{
+    var top = {x:stemX(1), y:stemY(1)};
+    spots.push({x:top.x, y:top.y - fs*.55, tilt:0, side:1});
+    spots.push({x:top.x - fs*1.0, y:top.y - fs*.05, tilt:-.5, side:-1});
+    spots.push({x:top.x + fs*1.0, y:top.y - fs*.05, tilt:.5, side:1});
+  }
+  spots.forEach(function(s,i){
+    var wilt = clamp01((ph.pod - i*.06)/.5);
+    var bg = clamp01((ph.bloom - i*.08)/.5) * (1-wilt*.92);
+    if(bg>0) drawFlower(ctx, s.x, s.y, fs, cfg.violet, s.tilt, bg);
+    var pg = clamp01((ph.pod - i*.07)/.6);
+    if(pg>0) drawPod(ctx, s.x, s.y+fs*.2, fs*.92, cfg.round, pg, s.side>0 ? .5 : Math.PI-0.5);
+  });
+
+  // a couple of harvested seeds resting on the soil once pods are full
+  if(false){
+    var sr = Math.max(3, cfg.maxH*.03);
+    var fill = cfg.round ? '#dcc98c' : '#cdb679';
+    drawSeed(ctx, cfg.x - cfg.maxH*.19, cfg.soilY - sr*.55, sr, cfg.round, fill, '#8a7442');
+    drawSeed(ctx, cfg.x - cfg.maxH*.13, cfg.soilY - sr*.45, sr*.86, cfg.round, fill, '#8a7442');
+  }
+}
+
+/* ------------------------------------------------------------
+   The plot. Every seed from a batch cross falls into a crop row,
+   germinates where it lands, and grows its own genotype. Positions
+   are fractions of the canvas, so a resize doesn't disturb the field.
+   ------------------------------------------------------------ */
+var sowSlot = 0;
+function resetSlots(){ sowSlot = 0; }
+
+/* Two plants from neighbouring rows landing on the same spot makes it hard
+   to tell which one opened white, so nudge a new seed clear of its
+   neighbours before it goes in. */
+function freeSpot(fx, depth){
+  for(var attempt=0; attempt<14; attempt++){
+    var clash = false;
+    for(var i=0;i<state.rain.length;i++){
+      var o = state.rain[i];
+      if(Math.abs(o.depth - depth) > 0.34) continue;      // far rows can overlap
+      if(Math.abs(o.fx - fx) < 0.052){ clash = true; break; }
+    }
+    if(!clash) break;
+    fx += 0.055;
+    if(fx > 0.945) fx -= 0.89;
+  }
+  return fx;
+}
+function sowSeeds(kids){
+  for(var i=0;i<kids.length;i++){
+    /* a golden-ratio sequence spaces each new seed away from the ones
+       already planted, so ten plants never land in a heap */
+    var slot = sowSlot++;
+    var k = kids[i];
+    var row = slot % ROWS;
+    var depth = ROWS>1 ? row/(ROWS-1) : 1;
+    var jit = (Math.random()-0.5)*0.018;
+    state.rain.push({
+      depth: depth,
+      rest: rowFy(depth) + jit,
+      fx: freeSpot(0.055 + 0.885*(((slot+0.5)*0.6180339887498949) % 1)
+                   + (Math.random()-0.5)*0.016, depth),
+      fy: -0.05 - Math.random()*0.07,
+      vy: 0,
+      phase: Math.random()*6.283,
+      scale: 0.85 + Math.random()*0.3,
+      g: k, uid: nextUid++,
+      tall: isDom(k.stem), violet: isDom(k.color),
+      axial: isDom(k.pos),  round: isDom(k.shape),
+      delay: i*(kids.length > 25 ? 55 : 95) + Math.random()*40,
+      bounced: false, landed: false, age: 0
+    });
+  }
+  if(state.rain.length > RAIN_CAP) state.rain.splice(0, state.rain.length - RAIN_CAP);
+  state.rain.sort(function(a,b){ return a.depth - b.depth; });   // back rows drawn first
+}
+
+function updateRain(dt){
+  for(var i=0;i<state.rain.length;i++){
+    var s = state.rain[i];
+    if(s.delay > 0){ s.delay -= dt; continue; }
+    if(!s.landed){
+      s.vy += 0.0000022*dt;
+      s.fy += s.vy*dt;
+      if(s.fy >= s.rest){
+        s.fy = s.rest;
+        if(!s.bounced && s.vy > 0.0009){ s.bounced = true; s.vy *= -0.3; }
+        else { s.landed = true; s.vy = 0; }
+      }
+    } else if(s.age < 3600){
+      s.age += dt;
+    }
+  }
+}
+
+/* a quicker version of the hero plant's timeline */
+function fieldPhases(age){
+  return {
+    drop : 1,
+    bury : clamp01(age/350),
+    root : clamp01((age-150)/620),
+    grow : clamp01((age-400)/1750),
+    bloom: clamp01((age-1820)/820),
+    pod  : clamp01((age-2420)/1050)
+  };
+}
+
+/* Finished plants stop changing, so they get painted once into a static
+   layer and blitted. Keeps a full field cheap on school hardware. */
+var layer = document.createElement('canvas');
+var layerCtx = null, layerW = 0, layerH = 0, layerDpr = 0;
+
+function ensureLayer(w,h){
+  var dpr = Math.min(smallScreen() ? 1.5 : 2, window.devicePixelRatio || 1);
+  if(layerW === w && layerH === h && layerDpr === dpr) return false;
+  layer.width = w*dpr; layer.height = h*dpr;
+  layerW = w; layerH = h; layerDpr = dpr;
+  layerCtx = layer.getContext('2d');
+  layerCtx.setTransform(dpr,0,0,dpr,0,0);
+  for(var i=0;i<state.rain.length;i++) state.rain[i].baked = false;
+  return true;
+}
+function clearLayer(){
+  if(layerCtx) layerCtx.clearRect(0,0,layerW,layerH);
+}
+function plantCfg(s,w,h,t,heroMaxH,ph){
+  var sc = 0.55 + 0.45*s.depth;
+  return {
+    x: s.fx*w, soilY: s.rest*h, maxH: heroMaxH*0.60*sc*s.scale,
+    t: t, phase: s.phase,
+    tall: s.tall, violet: s.violet, axial: s.axial, round: s.round,
+    showSeed: state.target === 'shape',
+    ph: ph
+  };
+}
+
+function drawPlot(ctx,w,h,t,heroMaxH){
+  ensureLayer(w,h);
+  var i, s;
+  // bake anything that has finished growing since the last frame
+  for(i=0;i<state.rain.length;i++){
+    s = state.rain[i];
+    if(s.baked || s.toss || !s.landed || s.age < 3600) continue;
+    if(s.bakeT === undefined) s.bakeT = t;
+    layerCtx.save();
+    layerCtx.globalAlpha = 0.62 + 0.38*s.depth;
+    drawPlant(layerCtx, plantCfg(s,w,h,s.bakeT,heroMaxH,FULL));
+    layerCtx.restore();
+    s.baked = true;
+  }
+  if(layerCtx) ctx.drawImage(layer, 0, 0, w, h);
+  // and draw only the ones still on their way up
+  for(i=0;i<state.rain.length;i++){
+    s = state.rain[i];
+    if(s.delay > 0 || s.baked) continue;
+    drawPlotPlant(ctx,s,w,h,t,heroMaxH);
+  }
+}
+
+function drawPlotPlant(ctx,s,w,h,t,heroMaxH){
+  var sc = 0.55 + 0.45*s.depth;                // near rows read larger
+  ctx.save();
+  if(s.toss){
+    /* pulled up and thrown off the side of the field */
+    var p = clamp01((t - s.toss.t0)/TOSS_MS);
+    if(p >= 1){ ctx.restore(); return; }
+    var x0 = s.fx*w, y0 = s.rest*h;
+    var x = x0 + s.toss.dir*p*w*0.6;
+    var y = y0 - h*0.42*p + h*0.62*p*p;
+    ctx.translate(x, y);
+    ctx.rotate(s.toss.dir*p*2.4);
+    ctx.translate(-x0, -y0);
+    ctx.globalAlpha = (0.62 + 0.38*s.depth)*(1 - p*p);
+    drawPlant(ctx, plantCfg(s,w,h,t,heroMaxH,FULL));
+    ctx.restore();
+    return;
+  }
+  ctx.globalAlpha = 0.62 + 0.38*s.depth;       // far rows sit back in the haze
+  if(!s.landed || s.age < 260){
+    var r = Math.max(2.4, heroMaxH*0.034*sc*s.scale);
+    drawSeed(ctx, s.fx*w, s.fy*h, r, s.round, s.round ? '#dcc98c' : '#cdb679', '#8a7442');
+  }
+  if(s.landed && s.age >= 260) drawPlant(ctx, plantCfg(s,w,h,t,heroMaxH,fieldPhases(s.age)));
+  ctx.restore();
+}
+
+
+
+
+
+/* ---------- small previews ---------- */
+var dirty = true;
+function mark(){ dirty = true; }
+
+function drawStill(cv, g){
+  var s = sizeCanvas(cv), ctx = s.ctx, w = s.w, h = s.h;
+  ctx.clearRect(0,0,w,h);
+  var soilY = h*.9;
+  drawSky(ctx,w,soilY);
+  drawSoil(ctx,w,h,soilY);
+  if(!g) return;
+  drawPlant(ctx, {
+    x:w*.5, soilY:soilY, maxH:h*.82, t:0, phase:0.4,
+    tall:isDom(g.stem), violet:isDom(g.color), axial:isDom(g.pos), round:isDom(g.shape),
+    showSeed: state.target === 'shape', ph:FULL
+  });
+}
+
+function previews(){
+  var list = [
+    {cv:document.getElementById('cvHand'), g: state.hand && state.hand.g},
+    {cv:document.getElementById('cvP1'),   g: state.p1 && state.p1.g},
+    {cv:document.getElementById('cvP2'),   g: state.p2 && state.p2.g}
+  ];
+  state.shelf.forEach(function(p){
+    var cv = document.getElementById('sv' + p.id);
+    if(cv) list.push({cv:cv, g:p.g});
+  });
+  return list;
+}
+
+function paintPreviews(){
+  var ok = true;
+  previews().forEach(function(p){
+    var r = p.cv.getBoundingClientRect();
+    var w = Math.round(r.width), h = Math.round(r.height);
+    if(w < 2 || h < 2){ ok = false; return; }
+    var sig = w + 'x' + h;
+    if(dirty || p.cv._sig !== sig){ p.cv._sig = sig; drawStill(p.cv, p.g); }
+  });
+  if(ok) dirty = false;
+}
+
+/* ---------- the field ---------- */
+var field = document.getElementById('field');
+function fieldMaxH(w,h){ return Math.min(h*0.62, w*0.42); }
+
+function drawField(t, dt){
+  var s0 = sizeCanvas(field), ctx = s0.ctx, w = s0.w, h = s0.h;
+  ctx.clearRect(0,0,w,h);
+  var horizon = h*HORIZON;
+  drawSky(ctx,w,horizon);
+  drawSoil(ctx,w,h,horizon);
+  updateRain(dt);
+  var mh = fieldMaxH(w,h);
+  drawPlot(ctx,w,h,t,mh);
+  drawMarker(ctx,w,h,mh);
+  if(state.phase === 'tossing' && tossDone(t)) endToss();
+
+  if(!state.rain.length && state.target && state.phase === 'lab'){
+    ctx.save();
+    ctx.fillStyle = '#1f3a5c';
+    ctx.font = '16px Georgia, serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('Self-pollinate the plant in hand to sow its seeds.', w*.5, horizon*.82);
+    ctx.restore();
+  }
+}
+
+function markOne(ctx,s,w,h,mh,color,arrow){
+  var c = plantCfg(s,w,h,0,mh,FULL);
+  var H = c.maxH*(c.tall?1:.46);
+  var top = c.soilY - H - c.maxH*0.12;
+  var r = Math.max(10, c.maxH*0.2);
+  ctx.save();
+  ctx.strokeStyle = color; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.ellipse(c.x, c.soilY, r, r*0.3, 0, 0, Math.PI*2); ctx.stroke();
+  if(arrow){
+    var a = Math.max(7, c.maxH*0.06);
+    ctx.fillStyle = color; ctx.strokeStyle = '#3a2a00'; ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(c.x - a, top - a*1.6); ctx.lineTo(c.x + a, top - a*1.6); ctx.lineTo(c.x, top - a*0.2);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+  }
+  ctx.restore();
+}
+function drawMarker(ctx,w,h,mh){
+  for(var i=0;i<state.rain.length;i++){
+    var s = state.rain[i];
+    if(s.toss) continue;
+    if(state.phase === 'garden'){
+      if(s.uid === state.cursor) markOne(ctx,s,w,h,mh,'#ffffff',false);
+      if(state.picks.indexOf(s.uid) >= 0) markOne(ctx,s,w,h,mh,'#f2c230',true);
+    }else if(state.hand && s.uid === state.hand.uid){
+      markOne(ctx,s,w,h,mh,'#f2c230',true);
+    }
+  }
+}
+
+function grown(s){
+  if(!s.landed) return false;
+  return state.target === 'shape' ? true : s.age >= GROWN;
+}
+
+function plantAt(px, py){
+  var r = field.getBoundingClientRect();
+  var w = r.width, h = r.height, mh = fieldMaxH(w,h);
+  var best = null, bestScore = -1;
+  for(var i=0;i<state.rain.length;i++){
+    var s = state.rain[i];
+    if(!s.landed || s.age < GROWN || s.toss) continue;
+    var c = plantCfg(s,w,h,0,mh,FULL);
+    var H = c.maxH*(c.tall?1:.46);
+    var half = c.maxH*0.24 + 8;
+    if(px < c.x-half || px > c.x+half) continue;
+    if(py < c.soilY - H - c.maxH*0.15 || py > c.soilY + 10) continue;
+    var score = s.depth*10 - Math.abs(px - c.x)/half;
+    if(score > bestScore){ bestScore = score; best = s; }
+  }
+  return best;
+}
+
+function takeFromField(s){
+  var saved = state.shelf.filter(function(p){ return p.id === s.uid; })[0];
+  state.hand = saved
+    ? {uid:s.uid, gen:saved.gen, g:copyG(s.g), name:saved.name, savedId:saved.id}
+    : {uid:s.uid, gen:state.batch ? state.batch.gen : 'Garden', g:copyG(s.g), name:null, savedId:null};
+  mark(); render();
+}
+
+field.addEventListener('click', function(e){
+  var r = field.getBoundingClientRect();
+  var s = plantAt(e.clientX - r.left, e.clientY - r.top);
+  if(!s) return;
+  if(state.phase === 'garden') togglePick(s);
+  else if(state.phase === 'lab') takeFromField(s);
+});
+field.addEventListener('mousemove', function(e){
+  var r = field.getBoundingClientRect();
+  field.className = plantAt(e.clientX - r.left, e.clientY - r.top) ? 'hot' : '';
+});
+field.addEventListener('keydown', function(e){
+  if(state.phase === 'garden' && (e.key === 'Enter' || e.key === ' ') && state.cursor){
+    e.preventDefault();
+    var c = state.rain.filter(function(r){ return r.uid === state.cursor; })[0];
+    if(c) togglePick(c);
+    return;
+  }
+  if(e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  var r = field.getBoundingClientRect(), mh = fieldMaxH(r.width, r.height);
+  var up = state.rain.filter(function(s){ return s.landed && s.age >= GROWN; })
+    .sort(function(a,b){ return a.fx - b.fx; });
+  if(!up.length) return;
+  e.preventDefault();
+  var cur = state.phase === 'garden' ? state.cursor : (state.hand && state.hand.uid);
+  var at = -1;
+  for(var i=0;i<up.length;i++) if(up[i].uid === cur) at = i;
+  at = e.key === 'ArrowRight' ? (at + 1) % up.length : (at <= 0 ? up.length - 1 : at - 1);
+  if(state.phase === 'garden') state.cursor = up[at].uid;
+  else if(state.phase === 'lab') takeFromField(up[at]);
+});
+
+/* ---------- actions ---------- */
+function sow(kids, gen, from){
+  state.rain = [];
+  clearLayer();
+  resetSlots();
+  state.batch = {gen: gen, from: from};
+  sowSeeds(kids);
+  render();
+}
+function label(p){
+  if(!p) return '';
+  if(p.name) return p.name;
+  return 'unsaved ' + p.gen + ' plant';
+}
+
+document.getElementById('self').addEventListener('click', function(){
+  var h = state.hand; if(!h) return;
+  var kids = [];
+  for(var i=0;i<state.n;i++) kids.push(cross(h.g, h.g));
+  sow(kids, nextGen(h.gen), label(h));
+});
+
+document.getElementById('save').addEventListener('click', function(){
+  var h = state.hand; if(!h || h.savedId) return;
+  var id = nextUid++;
+  var name = 'Plant ' + String.fromCharCode(65 + (state.letter++ % 26)) +
+             (state.letter > 26 ? Math.floor((state.letter-1)/26) : '');
+  state.shelf.push({id:id, name:name, gen:h.gen, g:copyG(h.g)});
+  h.savedId = id; h.name = name;
+  mark(); render();
+});
+
+function toSlot(which){
+  var h = state.hand; if(!h) return;
+  state[which] = {uid:h.uid, name:label(h), gen:h.gen, g:copyG(h.g)};
+  mark(); render();
+}
+document.getElementById('toP1').addEventListener('click', function(){ toSlot('p1'); });
+document.getElementById('toP2').addEventListener('click', function(){ toSlot('p2'); });
+
+document.getElementById('cross').addEventListener('click', function(){
+  var a = state.p1, b = state.p2;
+  if(!a || !b || a.uid === b.uid) return;
+  var kids = [];
+  for(var i=0;i<state.n;i++) kids.push(cross(a.g, b.g));
+  sow(kids, 'F1', a.name + ' x ' + b.name);
+});
+
+document.getElementById('keep').addEventListener('click', keepPicks);
+
+document.getElementById('finish').addEventListener('click', function(){
+  state.rain.forEach(function(s){
+    s.delay = 0; s.landed = true; s.fy = s.rest; s.vy = 0; s.age = 3600;
+  });
+});
+
+document.getElementById('restart').addEventListener('click', function(){
+  if(!state.target){ chooseTrait(); return; }
+  showBox('<h2>Start a new experiment?</h2>' +
+    '<p>Saved plants and the field will be cleared.</p>' +
+    '<div class="acts"><button class="btn go" id="yes">Start new</button>' +
+    '<button class="btn" id="no">Keep going</button></div>');
+  document.getElementById('yes').addEventListener('click', chooseTrait);
+  document.getElementById('no').addEventListener('click', hideBox);
+});
+
+/* ---------- picking the trait ---------- */
+var veil = document.getElementById('veil'), box = document.getElementById('box');
+function showBox(html){ box.innerHTML = html; veil.className = 'show'; }
+function hideBox(){ veil.className = ''; }
+
+function chooseTrait(){
+  var opts = TRAITS.map(function(tr){
+    var pair = [tr.dom, tr.rec].map(function(x){ return x.toLowerCase(); }).sort();
+    return '<button data-k="' + tr.key + '">' + tr.name +
+           '<span>' + pair[0] + ' or ' + pair[1] + '</span></button>';
+  }).join('');
+  showBox('<h2>Choose a trait</h2><div class="pick">' + opts + '</div>');
+  Array.prototype.forEach.call(box.querySelectorAll('.pick button'), function(b){
+    b.addEventListener('click', function(){ begin(b.getAttribute('data-k')); });
+  });
+}
+
+function begin(k){
+  state.target = k;
+  state.hand = null;
+  state.shelf = []; state.p1 = null; state.p2 = null;
+  state.batch = null; state.letter = 0; state.rain = [];
+  state.phase = 'garden'; state.picks = []; state.cursor = null;
+  clearLayer(); resetSlots();
+  sowSeeds(gardenKids(k));
+  state.rain.forEach(function(r){ r.delay = 0; r.landed = true; r.fy = r.rest; r.age = 3600; });
+  hideBox(); mark(); render();
+}
+
+/* ---------- picking from the garden ---------- */
+function pickedPlants(){
+  return state.picks.map(function(u){
+    return state.rain.filter(function(r){ return r.uid === u; })[0];
+  }).filter(Boolean);
+}
+function picksOk(){
+  var p = pickedPlants();
+  return p.length === 2 && looks(p[0].g) !== looks(p[1].g);
+}
+function togglePick(r){
+  var at = state.picks.indexOf(r.uid);
+  if(at >= 0) state.picks.splice(at,1);
+  else if(state.picks.length < 2) state.picks.push(r.uid);
+  else state.picks[1] = r.uid;
+  renderPickBox();
+}
+
+function keepPicks(){
+  if(!picksOk() || state.phase !== 'garden') return;
+  var now = performance.now(), n = 0;
+  pickedPlants().forEach(function(r){
+    var name = 'Plant ' + String.fromCharCode(65 + state.letter++);
+    state.shelf.push({id:r.uid, name:name, gen:'Garden', g:copyG(r.g)});
+  });
+  state.rain.forEach(function(r){
+    r.baked = false;                       // the layer is wiped, so redraw the keepers too
+    if(state.picks.indexOf(r.uid) >= 0) return;
+    r.toss = {t0: now + (n++)*45, dir: r.fx < 0.5 ? -1 : 1};
+  });
+  clearLayer();
+  var a = state.shelf[0];
+  state.hand = {uid:a.id, gen:a.gen, g:copyG(a.g), name:a.name, savedId:a.id};
+  state.phase = 'tossing';
+  state.picks = [];
+  render();
+}
+
+function tossDone(t){
+  for(var i=0;i<state.rain.length;i++){
+    var r = state.rain[i];
+    if(r.toss && t - r.toss.t0 < TOSS_MS) return false;
+  }
+  return true;
+}
+function endToss(){
+  state.rain = state.rain.filter(function(r){ return !r.toss; });
+  state.rain.forEach(function(r){ r.baked = false; });
+  clearLayer();
+  state.phase = 'lab';
+  mark(); render();
+}
+
+/* ---------- panels ---------- */
+var countBuilt = false;
+function renderPickBox(){
+  document.getElementById('keep').disabled = !picksOk();
+}
+
+function render(){
+  document.body.className = state.phase;
+  renderPickBox();
+  var tr = state.target ? trait(state.target) : null;
+  document.getElementById('trait').innerHTML = tr ? 'Trait <b>' + tr.name + '</b>' : '';
+
+  var cg = document.getElementById('count');
+  if(!countBuilt){
+    cg.innerHTML = [10,25,50].map(function(n){ return '<button data-n="' + n + '">' + n + '</button>'; }).join('');
+    Array.prototype.forEach.call(cg.children, function(b){
+      b.addEventListener('click', function(){ state.n = +b.getAttribute('data-n'); render(); });
+    });
+    countBuilt = true;
+  }
+  Array.prototype.forEach.call(cg.children, function(b){
+    b.setAttribute('aria-pressed', +b.getAttribute('data-n') === state.n ? 'true' : 'false');
+  });
+
+  var h = state.hand;
+  document.getElementById('handGen').textContent = h ? h.gen : '';
+  document.getElementById('handName').textContent = h ? (h.name || 'Not saved') : 'Nothing in hand';
+  document.getElementById('self').disabled = !h;
+  var sv = document.getElementById('save');
+  sv.disabled = !h || !!h.savedId;
+  sv.textContent = h && h.savedId ? 'Saved' : 'Save';
+  document.getElementById('toP1').disabled = !h;
+  document.getElementById('toP2').disabled = !h;
+
+  var shelf = document.getElementById('shelf');
+  if(!state.shelf.length){
+    shelf.innerHTML = '<p class="none">Nothing saved yet.</p>';
+  }else{
+    shelf.innerHTML = state.shelf.map(function(p){
+      var on = h && h.savedId === p.id;
+      return '<div style="position:relative"><button class="card" data-id="' + p.id + '" aria-pressed="' + on + '">' +
+        '<span class="frame"><canvas id="sv' + p.id + '"></canvas></span>' +
+        '<span class="nm"><span>' + p.name + '</span><span class="gen">' + p.gen + '</span></span></button>' +
+        '<button class="del" data-del="' + p.id + '" aria-label="Remove ' + p.name + '">&times;</button></div>';
+    }).join('');
+    Array.prototype.forEach.call(shelf.querySelectorAll('.card'), function(b){
+      b.addEventListener('click', function(){
+        var id = +b.getAttribute('data-id');
+        var p = state.shelf.filter(function(x){ return x.id === id; })[0];
+        state.hand = {uid:p.id, gen:p.gen, g:copyG(p.g), name:p.name, savedId:p.id};
+        mark(); render();
+      });
+    });
+    Array.prototype.forEach.call(shelf.querySelectorAll('.del'), function(b){
+      b.addEventListener('click', function(){
+        var id = +b.getAttribute('data-del');
+        state.shelf = state.shelf.filter(function(x){ return x.id !== id; });
+        if(state.hand && state.hand.savedId === id){ state.hand.savedId = null; state.hand.name = null; }
+        mark(); render();
+      });
+    });
+  }
+
+  document.getElementById('p1Name').textContent = state.p1 ? state.p1.name : 'Empty';
+  document.getElementById('p2Name').textContent = state.p2 ? state.p2.name : 'Empty';
+  document.getElementById('cross').disabled =
+    !state.p1 || !state.p2 || state.p1.uid === state.p2.uid;
+
+  mark();
+  renderTally();
+}
+
+var lastTally = '';
+function renderTally(){
+  var el = document.getElementById('tally');
+  if(state.phase !== 'lab' || !state.batch || !state.rain.length){ el.style.display = 'none'; lastTally = ''; return; }
+  var tr = trait(state.target);
+  var counts = {}; counts[tr.dom] = 0; counts[tr.rec] = 0;
+  var up = 0;
+  state.rain.forEach(function(s){ if(grown(s)){ up++; counts[looks(s.g)]++; } });
+  var key = state.batch.gen + state.batch.from + up + counts[tr.dom];
+  if(key === lastTally) return;
+  lastTally = key;
+  var names = [tr.dom, tr.rec].sort();
+  el.style.display = 'block';
+  el.innerHTML = '<h3>' + state.batch.gen + ' seedlings</h3>' +
+    '<div class="from">from ' + state.batch.from + '</div>' +
+    names.map(function(nm){
+      var pct = up ? Math.round(counts[nm]/up*100) : 0;
+      return '<div class="trow"><span>' + nm + '</span><span class="bar"><i style="width:' + pct +
+             '%"></i></span><span class="n">' + counts[nm] + '</span></div>';
+    }).join('') +
+    '<div class="up">' + up + ' of ' + state.rain.length + ' up</div>';
+}
+
+/* ---------- saving across reloads of the page ---------- */
+function snapshot(){
+  return {
+    v: 2,
+    target: state.target, n: state.n, hand: state.hand, shelf: state.shelf,
+    p1: state.p1, p2: state.p2, batch: state.batch, letter: state.letter, uid: nextUid,
+    phase: state.phase === 'tossing' ? 'lab' : state.phase, picks: state.picks,
+    rain: state.rain.filter(function(s){ return !s.toss; }).map(function(s){
+      return {depth:s.depth, rest:s.rest, fx:s.fx, phase:s.phase, scale:s.scale, g:s.g, uid:s.uid};
+    })
+  };
+}
+
+function start(data){
+  data = data || {};
+  /* state saved by the first version had no garden; start fresh rather
+     than reopen an experiment the new page can't show properly */
+  if(data.target && data.v === 2){
+    state.target = data.target; state.n = data.n || 25;
+    state.hand = data.hand; state.shelf = data.shelf || [];
+    state.p1 = data.p1; state.p2 = data.p2; state.batch = data.batch;
+    state.letter = data.letter || 0; nextUid = data.uid || 1;
+    state.phase = data.phase || 'lab'; state.picks = data.picks || [];
+    state.rain = (data.rain || []).map(function(s){
+      return {depth:s.depth, rest:s.rest, fx:s.fx, fy:s.rest, vy:0, phase:s.phase, scale:s.scale,
+        g:s.g, uid:s.uid, tall:isDom(s.g.stem), violet:isDom(s.g.color),
+        axial:isDom(s.g.pos), round:isDom(s.g.shape),
+        delay:0, bounced:true, landed:true, age:3600};
+    });
+    render();
+  }else{
+    render();
+    chooseTrait();
+  }
+  requestAnimationFrame(loop);
+}
+
+var lastT = 0, lastTallyT = 0;
+function loop(t){
+  var dt = lastT ? Math.min(48, t - lastT) : 16;
+  lastT = t;
+  paintPreviews();
+  drawField(t, dt);
+  if(t - lastTallyT > 200){ lastTallyT = t; renderTally(); }
+  requestAnimationFrame(loop);
+}
+
+window.addEventListener('resize', mark);
+window.addEventListener('load', mark);
+
+try{ if(window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(snapshot); }catch(e){}
+var hot = window.claude && window.claude.hot;
+if(hot && hot.ready) hot.ready(start); else start(hot && hot.data ? hot.data : {});
+
+})();
+</script>
+</body>
+</html>
