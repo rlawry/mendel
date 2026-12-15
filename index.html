@@ -31,19 +31,21 @@
 
   #app{display:grid;grid-template-rows:auto 1fr;height:100%}
 
-  #top{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;
-    padding:8px 14px;background:#16271d;border-bottom:1px solid var(--edge)}
-  #top h1{font-size:18px;margin-right:auto}
-  #trait{font-size:14px;color:var(--dim)}
-  #trait b{color:var(--ink);font-weight:600}
-  .seg{display:flex;border:1px solid var(--edge)}
+  #top{display:flex;align-items:center;gap:10px 22px;flex-wrap:wrap;min-height:56px;
+    padding:8px 16px;background:#16271d;border-bottom:1px solid var(--edge)}
+  #top h1{font-size:19px;line-height:38px;margin-right:auto;white-space:nowrap}
+  .grp{display:flex;align-items:center;gap:8px}
+  .seglbl{font-size:13px;line-height:1;color:var(--dim)}
+  .chip{display:inline-flex;align-items:center;height:38px;padding:0 12px;
+    border:1px solid var(--edge);background:var(--rail);font-size:14px;font-weight:600;white-space:nowrap}
+  .seg{display:flex;height:38px;border:1px solid var(--edge)}
   .seg button{background:transparent;border:0;border-right:1px solid var(--edge);
-    padding:0 12px;min-height:36px;font-size:14px;color:var(--dim)}
+    height:100%;min-width:44px;padding:0 12px;font-size:14px;color:var(--dim)}
   .seg button:last-child{border-right:0}
+  .seg button:hover{color:var(--ink)}
   .seg button[aria-pressed="true"]{background:var(--violet);color:#fff}
-  .seglbl{font-size:13px;color:var(--dim)}
-  .tool{background:transparent;border:1px solid var(--edge);padding:0 12px;
-    min-height:36px;font-size:14px;color:var(--ink)}
+  .tool{display:inline-flex;align-items:center;height:38px;background:transparent;
+    border:1px solid var(--edge);padding:0 14px;font-size:14px;color:var(--ink);white-space:nowrap}
   .tool:hover{background:var(--panel)}
 
   #main{display:grid;grid-template-columns:clamp(300px,30vw,390px) minmax(0,1fr);min-height:0}
@@ -54,7 +56,7 @@
   .sec h2{font-size:15px;display:flex;justify-content:space-between;align-items:baseline;
     gap:8px;margin-bottom:7px}
   .gen{font-family:var(--mono);font-size:13px;font-weight:400;color:var(--mark)}
-  .frame{display:block;width:100%;height:120px;border:1px solid var(--edge);background:#86bde3}
+  .frame{display:block;width:100%;height:170px;border:1px solid var(--edge);background:#86bde3}
   .frame canvas{display:block;width:100%;height:100%}
   #handName{font-size:13px;color:var(--dim);margin:5px 0 8px}
   .row{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}
@@ -68,7 +70,7 @@
   .card{position:relative;display:block;width:100%;text-align:left;
     background:var(--panel);border:1px solid var(--edge);padding:4px 4px 5px}
   .card[aria-pressed="true"]{border-color:var(--mark);box-shadow:0 0 0 1px var(--mark) inset}
-  .card .frame{height:64px}
+  .card .frame{height:104px}
   .card .nm{display:flex;justify-content:space-between;gap:6px;font-size:13px;margin-top:4px}
   .card .gen{font-size:12px}
   .del{position:absolute;top:4px;right:4px;width:26px;height:26px;padding:0;
@@ -78,7 +80,7 @@
 
   #slots{display:grid;grid-template-columns:1fr 1fr;gap:6px}
   .slot{border:1px solid var(--edge);background:var(--panel);padding:4px 4px 5px}
-  .slot .frame{height:64px}
+  .slot .frame{height:104px}
   .slot .lbl{display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px;color:var(--dim)}
   .slot .nm{font-size:13px;margin-top:4px;min-height:1.4em}
   #cross{width:100%;margin-top:8px}
@@ -113,7 +115,7 @@
   #box h2{font-size:22px;margin-bottom:6px}
   #box p{margin:0 0 14px;color:var(--dim);font-size:14px}
   .pick{display:grid;gap:6px}
-  .pick button{display:flex;justify-content:space-between;align-items:baseline;gap:10px;
+  .pick button{display:flex;justify-content:space-between;align-items:center;gap:10px;
     background:var(--panel);border:1px solid var(--edge);min-height:46px;padding:0 12px;
     text-align:left;font-size:15px}
   .pick button:hover{border-color:var(--mark)}
@@ -122,8 +124,8 @@
 
   @media (max-height:700px){
     .sec{padding:7px 12px 8px}
-    .frame{height:92px}
-    .card .frame,.slot .frame{height:50px}
+    .frame{height:136px}
+    .card .frame,.slot .frame{height:82px}
     .btn{min-height:36px}
   }
   @media (max-width:820px){
@@ -139,11 +141,10 @@
 <div id="app">
   <header id="top">
     <h1>Pea breeding lab</h1>
-    <span id="trait"></span>
-    <span class="seglbl lab">Seeds</span>
-    <div class="seg lab" id="count"></div>
-    <button class="tool lab" id="finish">Finish growing</button>
-    <button class="tool" id="restart">New experiment</button>
+    <div class="grp" id="traitGrp"><span class="seglbl">Trait</span><span class="chip" id="trait"></span></div>
+    <div class="grp lab"><span class="seglbl">Seeds</span><div class="seg" id="count"></div></div>
+    <div class="grp"><button class="tool lab" id="finish">Finish growing</button>
+      <button class="tool" id="restart">New experiment</button></div>
   </header>
 
   <div id="main">
@@ -336,9 +337,9 @@ function drawClouds(ctx,w,soilY){
   }
 }
 
-function drawSky(ctx,w,soilY){
+function drawSky(ctx,w,soilY,clouds){
   ctx.fillStyle = '#86bde3'; ctx.fillRect(0,0,w,soilY);
-  drawClouds(ctx,w,soilY);
+  (clouds || drawClouds)(ctx,w,soilY);
   drawHedge(ctx,w,soilY);
 }
 
@@ -770,15 +771,22 @@ function drawPlotPlant(ctx,s,w,h,t,heroMaxH){
 var dirty = true;
 function mark(){ dirty = true; }
 
-function drawStill(cv, g){
+function drawStill(cv, g, clouds){
   var s = sizeCanvas(cv), ctx = s.ctx, w = s.w, h = s.h;
   ctx.clearRect(0,0,w,h);
   var soilY = h*.9;
-  drawSky(ctx,w,soilY);
+  drawSky(ctx,w,soilY, clouds ? function(c2,w2,sy){ drawCloudList(c2,w2,sy,clouds); } : null);
   drawSoil(ctx,w,h,soilY);
   if(!g) return;
+  /* a tall plant reaches about 1.25 times maxH once its top flowers and
+     tendril are counted; keep that inside the frame with a little sky above */
+  /* short plants are scaled up to fill the frame too, except when stem
+     length is the trait: then every frame keeps one scale so short and
+     tall can be compared */
+  var reach = (state.target === 'stem' || isDom(g.stem)) ? 1.27 : 0.8;
+  var maxH = Math.min((soilY - 6)/reach, w*0.9);
   drawPlant(ctx, {
-    x:w*.5, soilY:soilY, maxH:h*.82, t:0, phase:0.4,
+    x:w*.5, soilY:soilY, maxH:maxH, t:0, phase:0.4,
     tall:isDom(g.stem), violet:isDom(g.color), axial:isDom(g.pos), round:isDom(g.shape),
     showSeed: state.target === 'shape', ph:FULL
   });
@@ -786,13 +794,13 @@ function drawStill(cv, g){
 
 function previews(){
   var list = [
-    {cv:document.getElementById('cvHand'), g: state.hand && state.hand.g},
-    {cv:document.getElementById('cvP1'),   g: state.p1 && state.p1.g},
-    {cv:document.getElementById('cvP2'),   g: state.p2 && state.p2.g}
+    {cv:document.getElementById('cvHand'), g: state.hand && state.hand.g, sky: state.hand && state.hand.sky},
+    {cv:document.getElementById('cvP1'),   g: state.p1 && state.p1.g,     sky: state.p1 && state.p1.sky},
+    {cv:document.getElementById('cvP2'),   g: state.p2 && state.p2.g,     sky: state.p2 && state.p2.sky}
   ];
   state.shelf.forEach(function(p){
     var cv = document.getElementById('sv' + p.id);
-    if(cv) list.push({cv:cv, g:p.g});
+    if(cv) list.push({cv:cv, g:p.g, sky:p.sky});
   });
   return list;
 }
@@ -804,9 +812,106 @@ function paintPreviews(){
     var w = Math.round(r.width), h = Math.round(r.height);
     if(w < 2 || h < 2){ ok = false; return; }
     var sig = w + 'x' + h;
-    if(dirty || p.cv._sig !== sig){ p.cv._sig = sig; drawStill(p.cv, p.g); }
+    if(dirty || p.cv._sig !== sig){ p.cv._sig = sig; drawStill(p.cv, p.g, p.sky); }
   });
   if(ok) dirty = false;
+}
+
+/* ---------- clouds over the field: they drift, and a click poofs one ---------- */
+var still = false;
+try{ still = window.matchMedia('(prefers-reduced-motion: reduce)').matches; }catch(e){}
+var sky = {clouds: [], bits: [], due: []};
+
+function makeCloud(x){
+  var n = 3 + Math.floor(Math.random()*3), puffs = [];
+  for(var k=0;k<n;k++){
+    puffs.push({dx:(k-(n-1)/2)*0.58 + (Math.random()-0.5)*0.22,
+                dy:(Math.random()-0.5)*0.2, rr:0.52 + Math.random()*0.46});
+  }
+  return {x:x, y:0.1 + Math.random()*0.46, s:0.55 + Math.random()*0.95, puffs:puffs,
+          v:(0.6 + Math.random()*0.7)*0.000026};
+}
+for(var ci=0; ci<8; ci++) sky.clouds.push(makeCloud((ci + 0.35 + Math.random()*0.3)/8));
+
+function cloudUnit(w, soilY){ return Math.max(6, Math.min(w*0.042, soilY*0.13)); }
+
+function drawCloud(ctx, c, w, soilY, unit){
+  var cx = c.x*w, cy = c.y*soilY, sz = unit*c.s, k;
+  if(cy > soilY*0.74) return;
+  ctx.fillStyle = '#d9e9f4';
+  ctx.beginPath(); ctx.ellipse(cx, cy + sz*0.40, sz*1.55, sz*0.34, 0, 0, Math.PI*2); ctx.fill();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  for(k=0;k<c.puffs.length;k++){
+    var p = c.puffs[k];
+    ctx.moveTo(cx + p.dx*sz + p.rr*sz, cy + p.dy*sz);
+    ctx.arc(cx + p.dx*sz, cy + p.dy*sz, p.rr*sz, 0, Math.PI*2);
+  }
+  ctx.fill();
+}
+
+/* the sky as it is right now, kept with a plant when it is saved */
+function skyNow(){
+  return sky.clouds.map(function(c){
+    return {x:c.x, y:c.y, s:c.s, puffs:c.puffs.map(function(p){ return {dx:p.dx, dy:p.dy, rr:p.rr}; })};
+  });
+}
+function drawCloudList(ctx, w, soilY, list){
+  var unit = cloudUnit(w, soilY);
+  for(var i=0;i<list.length;i++) drawCloud(ctx, list[i], w, soilY, unit);
+}
+
+function drawFieldClouds(ctx, w, soilY, dt, t){
+  var unit = cloudUnit(w, soilY), i, c, k;
+  for(i=0;i<sky.due.length;i++){
+    if(t >= sky.due[i]){ sky.clouds.push(makeCloud(-0.12)); sky.due.splice(i--,1); }
+  }
+  for(i=0;i<sky.clouds.length;i++){
+    c = sky.clouds[i];
+    c.x += c.v*dt*(still ? 0.4 : 1);   // reduced motion slows the drift, it does not stop it
+    if(c.x*w - unit*c.s*1.8 > w){              // gone off the right: comes back on the left
+      var fresh = makeCloud(0); fresh.x = -(unit*fresh.s*1.8)/w; sky.clouds[i] = fresh; c = fresh;
+    }
+    drawCloud(ctx, c, w, soilY, unit);
+  }
+  // the poof: small puffs fly outward and fade
+  for(i=0;i<sky.bits.length;i++){
+    var b = sky.bits[i], q = (t - b.t0)/480;
+    if(q >= 1){ sky.bits.splice(i--,1); continue; }
+    ctx.save();
+    ctx.globalAlpha = 1 - q;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(b.x*w + b.vx*q*unit*2.6, b.y*soilY + b.vy*q*unit*2.6, b.r*unit*(0.5 + q*0.7), 0, Math.PI*2);
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+function cloudAt(px, py){
+  var r = field.getBoundingClientRect(), w = r.width, soilY = r.height*HORIZON;
+  var unit = cloudUnit(w, soilY);
+  for(var i=sky.clouds.length-1;i>=0;i--){
+    var c = sky.clouds[i], sz = unit*c.s;
+    if(c.y*soilY > soilY*0.74) continue;
+    if(Math.abs(px - c.x*w) < sz*1.7 && Math.abs(py - c.y*soilY) < sz*1.05) return i;
+  }
+  return -1;
+}
+
+function poof(i){
+  var c = sky.clouds[i], now = performance.now();
+  for(var k=0;k<c.puffs.length;k++){
+    var p = c.puffs[k];
+    for(var j=0;j<3;j++){
+      var a = Math.random()*Math.PI*2;
+      sky.bits.push({x:c.x + p.dx*c.s*0.042, y:c.y + p.dy*c.s*0.13,
+                     vx:Math.cos(a)*c.s, vy:Math.sin(a)*c.s*0.7,
+                     r:p.rr*c.s*0.45, t0:now});
+    }
+  }
+  sky.clouds.splice(i,1);
+  sky.due.push(now + 9000 + Math.random()*9000);   // another drifts in later
 }
 
 /* ---------- the field ---------- */
@@ -817,7 +922,7 @@ function drawField(t, dt){
   var s0 = sizeCanvas(field), ctx = s0.ctx, w = s0.w, h = s0.h;
   ctx.clearRect(0,0,w,h);
   var horizon = h*HORIZON;
-  drawSky(ctx,w,horizon);
+  drawSky(ctx,w,horizon,function(c2,w2,sy){ drawFieldClouds(c2,w2,sy,dt,t); });
   drawSoil(ctx,w,h,horizon);
   updateRain(dt);
   var mh = fieldMaxH(w,h);
@@ -891,13 +996,15 @@ function plantAt(px, py){
 function takeFromField(s){
   var saved = state.shelf.filter(function(p){ return p.id === s.uid; })[0];
   state.hand = saved
-    ? {uid:s.uid, gen:saved.gen, g:copyG(s.g), name:saved.name, savedId:saved.id}
+    ? {uid:s.uid, gen:saved.gen, g:copyG(s.g), name:saved.name, savedId:saved.id, sky:saved.sky || null}
     : {uid:s.uid, gen:state.batch ? state.batch.gen : 'Garden', g:copyG(s.g), name:null, savedId:null};
   mark(); render();
 }
 
 field.addEventListener('click', function(e){
   var r = field.getBoundingClientRect();
+  var ci = cloudAt(e.clientX - r.left, e.clientY - r.top);
+  if(ci >= 0){ poof(ci); return; }
   var s = plantAt(e.clientX - r.left, e.clientY - r.top);
   if(!s) return;
   if(state.phase === 'garden') togglePick(s);
@@ -905,7 +1012,8 @@ field.addEventListener('click', function(e){
 });
 field.addEventListener('mousemove', function(e){
   var r = field.getBoundingClientRect();
-  field.className = plantAt(e.clientX - r.left, e.clientY - r.top) ? 'hot' : '';
+  var px = e.clientX - r.left, py = e.clientY - r.top;
+  field.className = (cloudAt(px, py) >= 0 || plantAt(px, py)) ? 'hot' : '';
 });
 field.addEventListener('keydown', function(e){
   if(state.phase === 'garden' && (e.key === 'Enter' || e.key === ' ') && state.cursor){
@@ -955,14 +1063,16 @@ document.getElementById('save').addEventListener('click', function(){
   var id = nextUid++;
   var name = 'Plant ' + String.fromCharCode(65 + (state.letter++ % 26)) +
              (state.letter > 26 ? Math.floor((state.letter-1)/26) : '');
-  state.shelf.push({id:id, name:name, gen:h.gen, g:copyG(h.g)});
+  var snap = skyNow();
+  state.shelf.push({id:id, name:name, gen:h.gen, g:copyG(h.g), sky:snap});
+  h.sky = snap;
   h.savedId = id; h.name = name;
   mark(); render();
 });
 
 function toSlot(which){
   var h = state.hand; if(!h) return;
-  state[which] = {uid:h.uid, name:label(h), gen:h.gen, g:copyG(h.g)};
+  state[which] = {uid:h.uid, name:label(h), gen:h.gen, g:copyG(h.g), sky:h.sky || null};
   mark(); render();
 }
 document.getElementById('toP1').addEventListener('click', function(){ toSlot('p1'); });
@@ -1005,13 +1115,14 @@ function chooseTrait(){
     return '<button data-k="' + tr.key + '">' + tr.name +
            '<span>' + pair[0] + ' or ' + pair[1] + '</span></button>';
   }).join('');
-  showBox('<h2>Choose a trait</h2><div class="pick">' + opts + '</div>');
+  showBox('<h2>Choose a trait to track</h2><div class="pick">' + opts + '</div>');
   Array.prototype.forEach.call(box.querySelectorAll('.pick button'), function(b){
     b.addEventListener('click', function(){ begin(b.getAttribute('data-k')); });
   });
 }
 
 function begin(k){
+  forget();
   state.target = k;
   state.hand = null;
   state.shelf = []; state.p1 = null; state.p2 = null;
@@ -1044,9 +1155,10 @@ function togglePick(r){
 function keepPicks(){
   if(!picksOk() || state.phase !== 'garden') return;
   var now = performance.now(), n = 0;
+  var snap = skyNow();
   pickedPlants().forEach(function(r){
     var name = 'Plant ' + String.fromCharCode(65 + state.letter++);
-    state.shelf.push({id:r.uid, name:name, gen:'Garden', g:copyG(r.g)});
+    state.shelf.push({id:r.uid, name:name, gen:'Garden', g:copyG(r.g), sky:snap});
   });
   state.rain.forEach(function(r){
     r.baked = false;                       // the layer is wiped, so redraw the keepers too
@@ -1055,7 +1167,7 @@ function keepPicks(){
   });
   clearLayer();
   var a = state.shelf[0];
-  state.hand = {uid:a.id, gen:a.gen, g:copyG(a.g), name:a.name, savedId:a.id};
+  state.hand = {uid:a.id, gen:a.gen, g:copyG(a.g), name:a.name, savedId:a.id, sky:a.sky};
   state.phase = 'tossing';
   state.picks = [];
   render();
@@ -1084,9 +1196,11 @@ function renderPickBox(){
 
 function render(){
   document.body.className = state.phase;
+  persist();
   renderPickBox();
   var tr = state.target ? trait(state.target) : null;
-  document.getElementById('trait').innerHTML = tr ? 'Trait <b>' + tr.name + '</b>' : '';
+  document.getElementById('trait').textContent = tr ? tr.name : '';
+  document.getElementById('traitGrp').style.display = tr ? '' : 'none';
 
   var cg = document.getElementById('count');
   if(!countBuilt){
@@ -1125,7 +1239,7 @@ function render(){
       b.addEventListener('click', function(){
         var id = +b.getAttribute('data-id');
         var p = state.shelf.filter(function(x){ return x.id === id; })[0];
-        state.hand = {uid:p.id, gen:p.gen, g:copyG(p.g), name:p.name, savedId:p.id};
+        state.hand = {uid:p.id, gen:p.gen, g:copyG(p.g), name:p.name, savedId:p.id, sky:p.sky || null};
         mark(); render();
       });
     });
@@ -1208,13 +1322,43 @@ function start(data){
   requestAnimationFrame(loop);
 }
 
-var lastT = 0, lastTallyT = 0;
+/* ---------- progress kept in this browser ----------
+   The experiment is written to localStorage every couple of seconds and
+   whenever the page is hidden, so closing the tab or the Chromebook lid
+   does not lose a student's work. It lives in one browser on one device;
+   storage that is missing or full is simply skipped. */
+var STORE = 'pea-breeding-lab';
+var lastSaved = '';
+function persist(){
+  if(!state.target) return;
+  try{
+    var text = JSON.stringify(snapshot());
+    if(text !== lastSaved){ window.localStorage.setItem(STORE, text); lastSaved = text; }
+  }catch(e){}
+}
+function loadSaved(){
+  try{
+    var text = window.localStorage.getItem(STORE);
+    var d = text ? JSON.parse(text) : null;
+    if(d && d.v === 2 && d.target){ lastSaved = text; return d; }
+  }catch(e){}
+  return null;
+}
+function forget(){
+  try{ window.localStorage.removeItem(STORE); }catch(e){}
+  lastSaved = '';
+}
+document.addEventListener('visibilitychange', function(){ if(document.visibilityState === 'hidden') persist(); });
+window.addEventListener('pagehide', persist);
+
+var lastT = 0, lastTallyT = 0, lastPersistT = 0;
 function loop(t){
   var dt = lastT ? Math.min(48, t - lastT) : 16;
   lastT = t;
   paintPreviews();
   drawField(t, dt);
   if(t - lastTallyT > 200){ lastTallyT = t; renderTally(); }
+  if(t - lastPersistT > 2000){ lastPersistT = t; persist(); }
   requestAnimationFrame(loop);
 }
 
@@ -1223,7 +1367,11 @@ window.addEventListener('load', mark);
 
 try{ if(window.claude && window.claude.hot && window.claude.hot.snapshot) window.claude.hot.snapshot(snapshot); }catch(e){}
 var hot = window.claude && window.claude.hot;
-if(hot && hot.ready) hot.ready(start); else start(hot && hot.data ? hot.data : {});
+function boot(d){
+  /* a live reload of the page wins; otherwise pick up where this browser left off */
+  start(d && d.v === 2 && d.target ? d : (loadSaved() || {}));
+}
+if(hot && hot.ready) hot.ready(boot); else boot(hot && hot.data ? hot.data : null);
 
 })();
 </script>
