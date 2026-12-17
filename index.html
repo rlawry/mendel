@@ -66,7 +66,14 @@
   .btn.go{background:var(--violet);border-color:var(--violet-hi);color:#fff}
   .btn.go:hover:not([disabled]){background:var(--violet-hi)}
 
-  #shelf{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  #shelf{display:block}
+  .lrow{margin-bottom:8px}
+  .lrow:last-child{margin-bottom:0}
+  .lname{font-size:13px;color:var(--dim);margin-bottom:4px}
+  .ltrack{display:flex;align-items:center;gap:4px;overflow-x:auto;padding-bottom:4px;
+    scroll-snap-type:x proximity;scrollbar-width:thin}
+  .cwrap{position:relative;flex:0 0 138px;scroll-snap-align:end}
+  .arr{flex:none;color:var(--dim);font-size:16px}
   .card{position:relative;display:block;width:100%;text-align:left;
     background:var(--panel);border:1px solid var(--edge);padding:4px 4px 5px}
   .card[aria-pressed="true"]{border-color:var(--mark);box-shadow:0 0 0 1px var(--mark) inset}
@@ -247,6 +254,7 @@ var state = {
   p1: null, p2: null,
   batch: null,         // {gen, from}
   letter: 0,
+  lines: {},           // line id -> the garden plant's name
   phase: 'garden',     // garden | tossing | lab
   picks: [],
   cursor: null,
@@ -255,9 +263,10 @@ var state = {
 var GARDEN = 20, TOSS_MS = 950;
 
 /* The garden. Only the chosen trait varies; the other three are the same
-   in every plant and breed true, so they never get in the way. The mix is
-   what a field of open-pollinated peas would hold: some pure each way, most
-   mixed. Every garden has at least four of each look. */
+   in every plant and breed true, so they never get in the way. Every plant
+   that shows the dominant phenotype is a carrier, so the dominant line always
+   needs more than one round to breed true, while the recessive line breeds
+   true at once. Every garden has 4 to 8 plants with the recessive look. */
 function gardenKids(target){
   var bg = {};
   TRAITS.forEach(function(tr){ bg[tr.key] = Math.random() < 0.5 ? [1,1] : [0,0]; });
@@ -265,8 +274,7 @@ function gardenKids(target){
   do{
     kids = []; rec = 0;
     for(var i=0;i<GARDEN;i++){
-      var r = Math.random();
-      var a = r < 0.25 ? [1,1] : r < 0.75 ? [1,0] : [0,0];
+      var a = Math.random() < 0.3 ? [0,0] : [1,0];
       if(!a[0] && !a[1]) rec++;
       var g = {};
       TRAITS.forEach(function(tr){ g[tr.key] = tr.key === target ? a.slice() : bg[tr.key].slice(); });
@@ -996,8 +1004,8 @@ function plantAt(px, py){
 function takeFromField(s){
   var saved = state.shelf.filter(function(p){ return p.id === s.uid; })[0];
   state.hand = saved
-    ? {uid:s.uid, gen:saved.gen, g:copyG(s.g), name:saved.name, savedId:saved.id, sky:saved.sky || null}
-    : {uid:s.uid, gen:state.batch ? state.batch.gen : 'Garden', g:copyG(s.g), name:null, savedId:null};
+    ? {uid:s.uid, gen:saved.gen, g:copyG(s.g), name:saved.name, savedId:saved.id, sky:saved.sky || null, line:saved.line}
+    : {uid:s.uid, gen:state.batch ? state.batch.gen : 'Garden', g:copyG(s.g), name:null, savedId:null, line:s.line};
   mark(); render();
 }
 
@@ -1037,12 +1045,13 @@ field.addEventListener('keydown', function(e){
 });
 
 /* ---------- actions ---------- */
-function sow(kids, gen, from){
+function sow(kids, gen, from, line){
   state.rain = [];
   clearLayer();
   resetSlots();
   state.batch = {gen: gen, from: from};
   sowSeeds(kids);
+  state.rain.forEach(function(r){ r.line = line; });
   render();
 }
 function label(p){
@@ -1055,7 +1064,7 @@ document.getElementById('self').addEventListener('click', function(){
   var h = state.hand; if(!h) return;
   var kids = [];
   for(var i=0;i<state.n;i++) kids.push(cross(h.g, h.g));
-  sow(kids, nextGen(h.gen), label(h));
+  sow(kids, nextGen(h.gen), label(h), h.line);
 });
 
 document.getElementById('save').addEventListener('click', function(){
@@ -1064,7 +1073,7 @@ document.getElementById('save').addEventListener('click', function(){
   var name = 'Plant ' + String.fromCharCode(65 + (state.letter++ % 26)) +
              (state.letter > 26 ? Math.floor((state.letter-1)/26) : '');
   var snap = skyNow();
-  state.shelf.push({id:id, name:name, gen:h.gen, g:copyG(h.g), sky:snap});
+  state.shelf.push({id:id, name:name, gen:h.gen, g:copyG(h.g), sky:snap, line:h.line});
   h.sky = snap;
   h.savedId = id; h.name = name;
   mark(); render();
@@ -1083,7 +1092,7 @@ document.getElementById('cross').addEventListener('click', function(){
   if(!a || !b || a.uid === b.uid) return;
   var kids = [];
   for(var i=0;i<state.n;i++) kids.push(cross(a.g, b.g));
-  sow(kids, 'F1', a.name + ' x ' + b.name);
+  sow(kids, 'F1', a.name + ' x ' + b.name, 'cross');
 });
 
 document.getElementById('keep').addEventListener('click', keepPicks);
@@ -1125,7 +1134,7 @@ function begin(k){
   forget();
   state.target = k;
   state.hand = null;
-  state.shelf = []; state.p1 = null; state.p2 = null;
+  state.shelf = []; state.p1 = null; state.p2 = null; state.lines = {};
   state.batch = null; state.letter = 0; state.rain = [];
   state.phase = 'garden'; state.picks = []; state.cursor = null;
   clearLayer(); resetSlots();
@@ -1158,7 +1167,9 @@ function keepPicks(){
   var snap = skyNow();
   pickedPlants().forEach(function(r){
     var name = 'Plant ' + String.fromCharCode(65 + state.letter++);
-    state.shelf.push({id:r.uid, name:name, gen:'Garden', g:copyG(r.g), sky:snap});
+    state.shelf.push({id:r.uid, name:name, gen:'Garden', g:copyG(r.g), sky:snap, line:r.uid});
+    state.lines[r.uid] = name;
+    r.line = r.uid;
   });
   state.rain.forEach(function(r){
     r.baked = false;                       // the layer is wiped, so redraw the keepers too
@@ -1167,7 +1178,7 @@ function keepPicks(){
   });
   clearLayer();
   var a = state.shelf[0];
-  state.hand = {uid:a.id, gen:a.gen, g:copyG(a.g), name:a.name, savedId:a.id, sky:a.sky};
+  state.hand = {uid:a.id, gen:a.gen, g:copyG(a.g), name:a.name, savedId:a.id, sky:a.sky, line:a.line};
   state.phase = 'tossing';
   state.picks = [];
   render();
@@ -1192,6 +1203,29 @@ function endToss(){
 var countBuilt = false;
 function renderPickBox(){
   document.getElementById('keep').disabled = !picksOk();
+}
+
+/* Saved plants grouped by where they came from: one row for each garden
+   plant's line, then the cross, in the order they were saved. */
+function lineOf(p){
+  if(p.line != null) return p.line;
+  return p.gen === 'Garden' ? p.id : (/^F/.test(p.gen) ? 'cross' : 'other');
+}
+function shelfRows(){
+  var rows = [], byKey = {};
+  state.shelf.forEach(function(p){
+    var k = String(lineOf(p));
+    if(!byKey[k]){
+      var nm = k === 'cross' ? 'Cross' : k === 'other' ? 'Other saved plants'
+             : (state.lines[k] || p.name) + "'s line";
+      byKey[k] = {key:k, name:nm, plants:[]};
+      rows.push(byKey[k]);
+    }
+    byKey[k].plants.push(p);
+  });
+  // garden lines first, in the order they were kept, then the cross, then anything else
+  var rank = function(r){ return r.key === 'cross' ? 1 : r.key === 'other' ? 2 : 0; };
+  return rows.sort(function(a,b){ return rank(a) - rank(b); });
 }
 
 function render(){
@@ -1228,18 +1262,31 @@ function render(){
   if(!state.shelf.length){
     shelf.innerHTML = '<p class="none">Nothing saved yet.</p>';
   }else{
-    shelf.innerHTML = state.shelf.map(function(p){
-      var on = h && h.savedId === p.id;
-      return '<div style="position:relative"><button class="card" data-id="' + p.id + '" aria-pressed="' + on + '">' +
-        '<span class="frame"><canvas id="sv' + p.id + '"></canvas></span>' +
-        '<span class="nm"><span>' + p.name + '</span><span class="gen">' + p.gen + '</span></span></button>' +
-        '<button class="del" data-del="' + p.id + '" aria-label="Remove ' + p.name + '">&times;</button></div>';
+    shelf.innerHTML = shelfRows().map(function(row){
+      return '<div class="lrow"><div class="lname">' + row.name + '</div><div class="ltrack">' +
+        row.plants.map(function(p, k){
+          var on = h && h.savedId === p.id;
+          return (k ? '<span class="arr" aria-hidden="true">&rarr;</span>' : '') +
+            '<div class="cwrap"><button class="card" data-id="' + p.id + '" aria-pressed="' + on + '">' +
+            '<span class="frame"><canvas id="sv' + p.id + '"></canvas></span>' +
+            '<span class="nm"><span>' + p.name + '</span><span class="gen">' + p.gen + '</span></span></button>' +
+            '<button class="del" data-del="' + p.id + '" aria-label="Remove ' + p.name + '">&times;</button></div>';
+        }).join('') + '</div></div>';
     }).join('');
+    // keep the plant in hand, or the newest save, in view along its row
+    // sideways only, so the panel itself never jumps
+    var held = shelf.querySelector('.card[aria-pressed="true"]');
+    if(held){
+      var track = held.parentNode.parentNode, box = held.parentNode;
+      var left = box.offsetLeft - track.offsetLeft, right = left + box.offsetWidth;
+      if(right > track.scrollLeft + track.clientWidth) track.scrollLeft = right - track.clientWidth;
+      else if(left < track.scrollLeft) track.scrollLeft = left;
+    }
     Array.prototype.forEach.call(shelf.querySelectorAll('.card'), function(b){
       b.addEventListener('click', function(){
         var id = +b.getAttribute('data-id');
         var p = state.shelf.filter(function(x){ return x.id === id; })[0];
-        state.hand = {uid:p.id, gen:p.gen, g:copyG(p.g), name:p.name, savedId:p.id, sky:p.sky || null};
+        state.hand = {uid:p.id, gen:p.gen, g:copyG(p.g), name:p.name, savedId:p.id, sky:p.sky || null, line:p.line};
         mark(); render();
       });
     });
@@ -1290,10 +1337,10 @@ function snapshot(){
   return {
     v: 2,
     target: state.target, n: state.n, hand: state.hand, shelf: state.shelf,
-    p1: state.p1, p2: state.p2, batch: state.batch, letter: state.letter, uid: nextUid,
+    p1: state.p1, p2: state.p2, batch: state.batch, letter: state.letter, uid: nextUid, lines: state.lines,
     phase: state.phase === 'tossing' ? 'lab' : state.phase, picks: state.picks,
     rain: state.rain.filter(function(s){ return !s.toss; }).map(function(s){
-      return {depth:s.depth, rest:s.rest, fx:s.fx, phase:s.phase, scale:s.scale, g:s.g, uid:s.uid};
+      return {depth:s.depth, rest:s.rest, fx:s.fx, phase:s.phase, scale:s.scale, g:s.g, uid:s.uid, line:s.line};
     })
   };
 }
@@ -1306,11 +1353,13 @@ function start(data){
     state.target = data.target; state.n = data.n || 25;
     state.hand = data.hand; state.shelf = data.shelf || [];
     state.p1 = data.p1; state.p2 = data.p2; state.batch = data.batch;
-    state.letter = data.letter || 0; nextUid = data.uid || 1;
+    state.letter = data.letter || 0; nextUid = data.uid || 1; state.lines = data.lines || {};
+    // saves made before lines existed: a garden plant names its own line
+    state.shelf.forEach(function(p){ if(p.gen === 'Garden' && !state.lines[p.id]) state.lines[p.id] = p.name; });
     state.phase = data.phase || 'lab'; state.picks = data.picks || [];
     state.rain = (data.rain || []).map(function(s){
       return {depth:s.depth, rest:s.rest, fx:s.fx, fy:s.rest, vy:0, phase:s.phase, scale:s.scale,
-        g:s.g, uid:s.uid, tall:isDom(s.g.stem), violet:isDom(s.g.color),
+        g:s.g, uid:s.uid, line:s.line, tall:isDom(s.g.stem), violet:isDom(s.g.color),
         axial:isDom(s.g.pos), round:isDom(s.g.shape),
         delay:0, bounced:true, landed:true, age:3600};
     });
