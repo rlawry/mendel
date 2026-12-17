@@ -296,7 +296,7 @@ var speckles = (function(){
 
 function sizeCanvas(cv){
   var r = cv.getBoundingClientRect();
-  var dpr = Math.min(smallScreen() ? 1.5 : 2, window.devicePixelRatio || 1);
+  var dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));   // match the screen; never below one pixel per pixel
   var w = Math.max(1, Math.round(r.width)), h = Math.max(1, Math.round(r.height));
   if(cv.width !== w*dpr || cv.height !== h*dpr){ cv.width = w*dpr; cv.height = h*dpr; }
   var ctx = cv.getContext('2d');
@@ -698,7 +698,7 @@ var layer = document.createElement('canvas');
 var layerCtx = null, layerW = 0, layerH = 0, layerDpr = 0;
 
 function ensureLayer(w,h){
-  var dpr = Math.min(smallScreen() ? 1.5 : 2, window.devicePixelRatio || 1);
+  var dpr = Math.min(3, Math.max(1, window.devicePixelRatio || 1));   // match the screen; never below one pixel per pixel
   if(layerW === w && layerH === h && layerDpr === dpr) return false;
   layer.width = w*dpr; layer.height = h*dpr;
   layerW = w; layerH = h; layerDpr = dpr;
@@ -727,7 +727,7 @@ function drawPlot(ctx,w,h,t,heroMaxH){
   // bake anything that has finished growing since the last frame
   for(i=0;i<state.rain.length;i++){
     s = state.rain[i];
-    if(s.baked || s.toss || !s.landed || s.age < 3600) continue;
+    if(s.baked || s.toss || s.fallen || !s.landed || s.age < 3600) continue;
     if(s.bakeT === undefined) s.bakeT = t;
     layerCtx.save();
     layerCtx.globalAlpha = 0.62 + 0.38*s.depth;
@@ -763,6 +763,16 @@ function drawPlotPlant(ctx,s,w,h,t,heroMaxH){
     return;
   }
   ctx.globalAlpha = 0.62 + 0.38*s.depth;       // far rows sit back in the haze
+  if(s.fallen){
+    /* chewed through at the base: tips over away from the gopher and lies there */
+    var fq = clamp01((t - s.fallen.t0)/700);
+    var fx0 = s.fx*w, fy0 = s.rest*h;
+    var ang = s.fallen.dir*(fq*fq*1.42 + (fq >= 1 ? 0 : 0));
+    ctx.translate(fx0, fy0); ctx.rotate(ang); ctx.translate(-fx0, -fy0);
+    drawPlant(ctx, plantCfg(s,w,h,t,heroMaxH, s.age >= 3600 ? FULL : fieldPhases(s.age)));
+    ctx.restore();
+    return;
+  }
   if(!s.landed || s.age < 260){
     var r = Math.max(2.4, heroMaxH*0.034*sc*s.scale);
     drawSeed(ctx, s.fx*w, s.fy*h, r, s.round, s.round ? '#dcc98c' : '#cdb679', '#8a7442');
@@ -922,6 +932,178 @@ function poof(i){
   sky.due.push(now + 9000 + Math.random()*9000);   // another drifts in later
 }
 
+/* ---------- the gopher ----------
+   Now and then a gopher wanders in from one side, stops to look at you and
+   smile, trots over to a plant, chews through its stem and leaves. The plant
+   falls over but is still the same plant: it can be taken in hand as usual. */
+var gopher = {mode:'away', next: performance.now() + 35000 + Math.random()*40000, bits:[]};
+var G_WALK = 0.00009;                       // field widths per ms
+
+function gopherTargets(){
+  var ok = state.rain.filter(function(r){ return r.landed && r.age >= 3600 && !r.toss && !r.fallen; });
+  var near = ok.filter(function(r){ return r.depth >= 0.5; });   // front rows, where it can be seen
+  return near.length ? near : ok;
+}
+function gopherSend(t){
+  var list = gopherTargets();
+  if(!list.length){ gopher.next = t + 20000; return; }
+  var from = Math.random() < 0.5 ? -1 : 1;
+  gopher.mode = 'enter'; gopher.t0 = t;
+  gopher.fx = from < 0 ? -0.07 : 1.07; gopher.dir = -from;
+  gopher.fy = rowFy(1) + 0.035; gopher.depth = 1;
+  gopher.stop = from < 0 ? 0.1 + Math.random()*0.08 : 0.9 - Math.random()*0.08;
+  gopher.target = list[Math.floor(Math.random()*list.length)].uid;
+}
+function gopherPlant(){
+  for(var i=0;i<state.rain.length;i++) if(state.rain[i].uid === gopher.target) return state.rain[i];
+  return null;
+}
+function gopherMove(tx, ty, td, dt){
+  var dx = tx - gopher.fx, dy = (ty - gopher.fy)*1.6, d = Math.sqrt(dx*dx + dy*dy);
+  var step = G_WALK*dt;
+  if(Math.abs(dx) > 0.002) gopher.dir = dx > 0 ? 1 : -1;
+  if(d <= step){ gopher.fx = tx; gopher.fy = ty; gopher.depth = td; return true; }
+  gopher.fx += dx/d*step; gopher.fy += dy/1.6/d*step;
+  gopher.depth += (td - gopher.depth)*Math.min(1, step/Math.max(d, 1e-6));
+  return false;
+}
+function gopherLeave(t){
+  gopher.mode = 'leave'; gopher.t0 = t;
+  gopher.exit = gopher.fx < 0.5 ? -0.08 : 1.08;
+}
+
+function updateGopher(t, dt){
+  var g = gopher;
+  if(g.mode === 'away'){
+    if(t > g.next && (state.phase === 'garden' || state.phase === 'lab')) gopherSend(t);
+    return;
+  }
+  var pl = gopherPlant();
+  if((g.mode === 'look' || g.mode === 'go' || g.mode === 'chew') && (!pl || pl.fallen || pl.toss)){
+    gopherLeave(t); pl = null;
+  }
+  if(g.mode === 'enter'){
+    if(gopherMove(g.stop, g.fy, 1, dt)){ g.mode = 'look'; g.t0 = t; }
+  }else if(g.mode === 'look'){
+    if(t - g.t0 > 2000){ g.mode = 'go'; g.t0 = t; }
+  }else if(g.mode === 'go'){
+    var side = g.fx < pl.fx ? -1 : 1;
+    var off = 0.045*(0.55 + 0.45*pl.depth);
+    if(gopherMove(pl.fx + side*off, pl.rest + 0.004, pl.depth, dt)){
+      g.mode = 'chew'; g.t0 = t; g.dir = -side;
+    }
+  }else if(g.mode === 'chew'){
+    if(Math.random() < dt/90) g.bits.push({x:pl.fx - g.dir*0.004, y:pl.rest - 0.02, vx:(Math.random()-0.5)*0.0002,
+                                           vy:-0.0004 - Math.random()*0.0003, t0:t});
+    if(t - g.t0 > 2200){
+      pl.fallen = {t0:t, dir:g.dir};
+      state.rain.forEach(function(r){ r.baked = false; });
+      clearLayer();
+      g.mode = 'watch'; g.t0 = t;
+    }
+  }else if(g.mode === 'watch'){
+    if(t - g.t0 > 1300) gopherLeave(t);
+  }else if(g.mode === 'leave'){
+    if(gopherMove(g.exit, rowFy(1) + 0.035, 1, dt)){
+      g.mode = 'away'; g.next = t + 90000 + Math.random()*110000;
+    }
+  }
+}
+
+function drawGopher(ctx, w, h, mh, t){
+  var g = gopher, i;
+  for(i=0;i<g.bits.length;i++){                       // chewed bits of stem and leaf
+    var b = g.bits[i], q = (t - b.t0)/700;
+    if(q >= 1){ g.bits.splice(i--,1); continue; }
+    ctx.fillStyle = '#5c9e4c';
+    ctx.fillRect((b.x + b.vx*(t-b.t0))*w, (b.y + b.vy*(t-b.t0) + 0.0000012*Math.pow(t-b.t0,2))*h, 3, 2);
+  }
+  if(g.mode === 'away') return;
+  var S = mh*0.24*(0.55 + 0.45*g.depth);
+  var x = g.fx*w, y = g.fy*h;
+  var walking = g.mode === 'enter' || g.mode === 'go' || g.mode === 'leave';
+  var bob = walking ? Math.abs(Math.sin(t/90))*S*0.06 : 0;
+  var front = g.mode === 'look' || (g.mode === 'watch' && t - g.t0 > 500);
+  var BR = '#8a5a34', DK = '#5e3b20', BE = '#c79a6a', K = '#1d120a';
+  ctx.save();
+  ctx.fillStyle = 'rgba(40,25,12,.35)';
+  ctx.beginPath(); ctx.ellipse(x, y, S*0.55, S*0.12, 0, 0, Math.PI*2); ctx.fill();
+  ctx.translate(x, y - bob);
+  if(front){
+    // body and belly
+    ctx.fillStyle = BR; ctx.beginPath(); ctx.ellipse(0, -S*0.42, S*0.42, S*0.42, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = BE; ctx.beginPath(); ctx.ellipse(0, -S*0.36, S*0.26, S*0.3, 0, 0, Math.PI*2); ctx.fill();
+    // feet
+    ctx.fillStyle = DK;
+    ctx.beginPath(); ctx.ellipse(-S*0.2, -S*0.03, S*0.12, S*0.06, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse( S*0.2, -S*0.03, S*0.12, S*0.06, 0, 0, Math.PI*2); ctx.fill();
+    // head and ears
+    ctx.fillStyle = BR;
+    ctx.beginPath(); ctx.arc(-S*0.24, -S*1.1, S*0.09, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc( S*0.24, -S*1.1, S*0.09, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, -S*0.86, S*0.33, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = BE; ctx.beginPath(); ctx.ellipse(0, -S*0.74, S*0.19, S*0.13, 0, 0, Math.PI*2); ctx.fill();
+    // cheeks
+    ctx.fillStyle = '#d88a78';
+    ctx.beginPath(); ctx.arc(-S*0.2, -S*0.76, S*0.05, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc( S*0.2, -S*0.76, S*0.05, 0, Math.PI*2); ctx.fill();
+    // eyes, with one blink
+    var blink = g.mode === 'look' && t - g.t0 > 900 && t - g.t0 < 1050;
+    ctx.fillStyle = K; ctx.strokeStyle = K; ctx.lineWidth = Math.max(1, S*0.03);
+    [-1, 1].forEach(function(sd){
+      if(blink){ ctx.beginPath(); ctx.moveTo(sd*S*0.16, -S*0.92); ctx.lineTo(sd*S*0.07, -S*0.92); ctx.stroke(); }
+      else{
+        ctx.beginPath(); ctx.arc(sd*S*0.115, -S*0.93, S*0.05, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(sd*S*0.115 + S*0.018, -S*0.95, S*0.017, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = K;
+      }
+    });
+    // nose, smile, teeth
+    ctx.beginPath(); ctx.ellipse(0, -S*0.8, S*0.045, S*0.032, 0, 0, Math.PI*2); ctx.fill();
+    var grin = Math.min(1, (t - g.t0)/400);
+    ctx.beginPath(); ctx.arc(0, -S*0.76, S*0.09, 0.25*Math.PI, (0.25 + 0.5*grin)*Math.PI); ctx.stroke();
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = K; ctx.lineWidth = Math.max(0.8, S*0.015);
+    ctx.fillRect(-S*0.035, -S*0.68, S*0.033, S*0.06); ctx.strokeRect(-S*0.035, -S*0.68, S*0.033, S*0.06);
+    ctx.fillRect(S*0.002, -S*0.68, S*0.033, S*0.06); ctx.strokeRect(S*0.002, -S*0.68, S*0.033, S*0.06);
+    // whiskers
+    ctx.strokeStyle = K; ctx.lineWidth = Math.max(0.6, S*0.012);
+    [-1, 1].forEach(function(sd){
+      ctx.beginPath(); ctx.moveTo(sd*S*0.1, -S*0.78); ctx.lineTo(sd*S*0.34, -S*0.82);
+      ctx.moveTo(sd*S*0.1, -S*0.75); ctx.lineTo(sd*S*0.34, -S*0.73); ctx.stroke();
+    });
+  }else{
+    ctx.scale(g.dir, 1);
+    var step = walking ? Math.sin(t/90) : 0;
+    var chew = g.mode === 'chew' ? Math.abs(Math.sin(t/70)) : 0;
+    // tail, feet, body
+    ctx.fillStyle = DK;
+    ctx.beginPath(); ctx.ellipse(-S*0.55, -S*0.3, S*0.1, S*0.05, -0.5, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(-S*0.22 + step*S*0.08, -S*0.04, S*0.12, S*0.06, 0, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse( S*0.22 - step*S*0.08, -S*0.04, S*0.12, S*0.06, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = BR; ctx.beginPath(); ctx.ellipse(0, -S*0.36, S*0.55, S*0.33, 0, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = BE; ctx.beginPath(); ctx.ellipse(S*0.1, -S*0.22, S*0.34, S*0.15, 0, 0, Math.PI*2); ctx.fill();
+    // head, ear
+    var hy = -S*0.62 + chew*S*0.05;
+    ctx.fillStyle = BR;
+    ctx.beginPath(); ctx.arc(S*0.5, hy, S*0.27, 0, Math.PI*2); ctx.fill();
+    ctx.beginPath(); ctx.arc(S*0.38, hy - S*0.24, S*0.08, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = BE; ctx.beginPath(); ctx.ellipse(S*0.68, hy + S*0.06, S*0.12, S*0.1, 0, 0, Math.PI*2); ctx.fill();
+    // eye, nose
+    ctx.fillStyle = K;
+    ctx.beginPath(); ctx.arc(S*0.56, hy - S*0.08, S*0.045, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(S*0.575, hy - S*0.095, S*0.015, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = K; ctx.beginPath(); ctx.ellipse(S*0.78, hy + S*0.01, S*0.04, S*0.03, 0, 0, Math.PI*2); ctx.fill();
+    // teeth, which open and close while chewing
+    ctx.fillStyle = '#ffffff'; ctx.strokeStyle = K; ctx.lineWidth = Math.max(0.8, S*0.015);
+    ctx.fillRect(S*0.7, hy + S*0.12 + chew*S*0.03, S*0.04, S*0.07);
+    ctx.strokeRect(S*0.7, hy + S*0.12 + chew*S*0.03, S*0.04, S*0.07);
+    ctx.strokeStyle = K; ctx.lineWidth = Math.max(0.6, S*0.012);
+    ctx.beginPath(); ctx.moveTo(S*0.74, hy + S*0.05); ctx.lineTo(S*0.98, hy + S*0.02);
+    ctx.moveTo(S*0.74, hy + S*0.08); ctx.lineTo(S*0.98, hy + S*0.11); ctx.stroke();
+  }
+  ctx.restore();
+}
+
 /* ---------- the field ---------- */
 var field = document.getElementById('field');
 function fieldMaxH(w,h){ return Math.min(h*0.62, w*0.42); }
@@ -936,6 +1118,8 @@ function drawField(t, dt){
   var mh = fieldMaxH(w,h);
   drawPlot(ctx,w,h,t,mh);
   drawMarker(ctx,w,h,mh);
+  updateGopher(t, dt);
+  drawGopher(ctx, w, h, mh, t);
   if(state.phase === 'tossing' && tossDone(t)) endToss();
 
   if(!state.rain.length && state.target && state.phase === 'lab'){
@@ -951,7 +1135,7 @@ function drawField(t, dt){
 function markOne(ctx,s,w,h,mh,color,arrow){
   var c = plantCfg(s,w,h,0,mh,FULL);
   var H = c.maxH*(c.tall?1:.46);
-  var top = c.soilY - H - c.maxH*0.12;
+  var top = s.fallen ? c.soilY - c.maxH*0.32 : c.soilY - H - c.maxH*0.12;
   var r = Math.max(10, c.maxH*0.2);
   ctx.save();
   ctx.strokeStyle = color; ctx.lineWidth = 3;
@@ -993,9 +1177,17 @@ function plantAt(px, py){
     var c = plantCfg(s,w,h,0,mh,FULL);
     var H = c.maxH*(c.tall?1:.46);
     var half = c.maxH*0.24 + 8;
-    if(px < c.x-half || px > c.x+half) continue;
-    if(py < c.soilY - H - c.maxH*0.15 || py > c.soilY + 10) continue;
-    var score = s.depth*10 - Math.abs(px - c.x)/half;
+    var score;
+    if(s.fallen){
+      var x0 = Math.min(c.x, c.x + s.fallen.dir*(H + c.maxH*0.15)) - 6;
+      var x1 = Math.max(c.x, c.x + s.fallen.dir*(H + c.maxH*0.15)) + 6;
+      if(px < x0 || px > x1 || py < c.soilY - c.maxH*0.3 || py > c.soilY + 10) continue;
+      score = s.depth*10;
+    }else{
+      if(px < c.x-half || px > c.x+half) continue;
+      if(py < c.soilY - H - c.maxH*0.15 || py > c.soilY + 10) continue;
+      score = s.depth*10 - Math.abs(px - c.x)/half;
+    }
     if(score > bestScore){ bestScore = score; best = s; }
   }
   return best;
@@ -1340,7 +1532,8 @@ function snapshot(){
     p1: state.p1, p2: state.p2, batch: state.batch, letter: state.letter, uid: nextUid, lines: state.lines,
     phase: state.phase === 'tossing' ? 'lab' : state.phase, picks: state.picks,
     rain: state.rain.filter(function(s){ return !s.toss; }).map(function(s){
-      return {depth:s.depth, rest:s.rest, fx:s.fx, phase:s.phase, scale:s.scale, g:s.g, uid:s.uid, line:s.line};
+      return {depth:s.depth, rest:s.rest, fx:s.fx, phase:s.phase, scale:s.scale, g:s.g, uid:s.uid, line:s.line,
+              fallen: s.fallen ? {dir:s.fallen.dir} : null};
     })
   };
 }
@@ -1359,7 +1552,8 @@ function start(data){
     state.phase = data.phase || 'lab'; state.picks = data.picks || [];
     state.rain = (data.rain || []).map(function(s){
       return {depth:s.depth, rest:s.rest, fx:s.fx, fy:s.rest, vy:0, phase:s.phase, scale:s.scale,
-        g:s.g, uid:s.uid, line:s.line, tall:isDom(s.g.stem), violet:isDom(s.g.color),
+        g:s.g, uid:s.uid, line:s.line, fallen: s.fallen ? {t0:-1e9, dir:s.fallen.dir} : null,
+        tall:isDom(s.g.stem), violet:isDom(s.g.color),
         axial:isDom(s.g.pos), round:isDom(s.g.shape),
         delay:0, bounced:true, landed:true, age:3600};
     });
